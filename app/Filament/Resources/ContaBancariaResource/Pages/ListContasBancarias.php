@@ -11,5 +11,5 @@ class ListContasBancarias extends ListRecords
     use HasResizableColumn;
     protected static string $resource = ContaBancariaResource::class;
     protected Width|string|null $maxContentWidth = 'full';
-    protected function getHeaderActions(): array { return [CreateAction::make()->slideOver()->label('+ Nova Conta Bancária')]; }
+    protected function getHeaderActions(): array { return [CreateAction::make()->slideOver()->label('+ Nova Conta Bancária')->using(fn (array $data) => \App\Models\ContaBancaria::salvarComInter(null, $data))]; }
 }

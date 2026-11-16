@@ -65,14 +65,11 @@ class LancamentoBancarioResource extends Resource
             ->columns([
                 TextColumn::make('contaBancaria.nome')->label('Conta')->sortable(),
                 TextColumn::make('descricao')->sortable()->label('Descrição')->searchable()->limit(50),
-                TextColumn::make('origem')->sortable()->label('Origem')->badge()
-                    ->colors(['gray' => 'manual', 'warning' => 'conta_pagar', 'success' => 'conta_receber', 'info' => 'transferencia'])
-                    ->formatStateUsing(fn ($state) => match($state) { 'manual' => 'Manual', 'conta_pagar' => 'CP', 'conta_receber' => 'CR', 'transferencia' => 'Transferência', default => $state }),
+                TextColumn::make('contato')->label('Cliente/Fornecedor')->state(fn ($record) => $record->contato)->limit(30),
+                TextColumn::make('titulo_descricao')->label('Descrição do título')->state(fn ($record) => $record->titulo_descricao)->limit(40),
                 TextColumn::make('tipo')->sortable()->label('Tipo')->badge()
                     ->colors(['success' => 'entrada', 'danger' => 'saida'])
                     ->formatStateUsing(fn ($state) => $state === 'entrada' ? '▲ Entrada' : '▼ Saída'),
-                Tables\Columns\IconColumn::make('conciliado')->label('Conciliado')->boolean()
-                    ->visible(fn ($record) => $record?->origem === 'extrato_inter' || true),
                 TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->sortable()->color(fn ($record) => $record->tipo === 'entrada' ? 'success' : 'danger')
                     ->summarize(
                         Summarizer::make()->label('Saldo do dia')
