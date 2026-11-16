@@ -5,8 +5,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Projeto extends Model
 {
     protected $table = 'projetos';
-    protected $fillable = ['nome','descricao','status','cor','data_inicio','data_previsao_fim','valor_orcamento'];
+    protected $fillable = ['nome','descricao','status','cor','data_inicio','data_previsao_fim','valor_orcamento','conta_bancaria_id'];
     protected $casts = ['valor_orcamento' => 'decimal:2'];
+    public function contaBancaria(): \Illuminate\Database\Eloquent\Relations\BelongsTo { return $this->belongsTo(ContaBancaria::class); }
     public function unidades(): HasMany { return $this->hasMany(Unidade::class); }
     public function fasesObra(): HasMany { return $this->hasMany(FaseObra::class); }
     public function orcamentoItens(): HasMany { return $this->hasMany(OrcamentoItem::class); }

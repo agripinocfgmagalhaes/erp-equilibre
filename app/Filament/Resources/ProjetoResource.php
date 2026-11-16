@@ -56,6 +56,11 @@ class ProjetoResource extends Resource
                     ->dehydrateStateUsing(fn ($state) => $state !== null && $state !== '' ? (float) str_replace(['.', ','], ['', '.'], $state) : null)
                     ->formatStateUsing(fn ($state) => $state !== null ? number_format((float) $state, 2, ',', '.') : null)
                     ->helperText('Base para o % de avanço financeiro'),
+                Select::make('conta_bancaria_id')->label('Empresa / Conta bancária')->native(false)->searchable()
+                    ->options(fn () => \App\Models\ContaBancaria::where('ativo', true)->with('integracaoInter')->orderBy('nome')->get()
+                        ->mapWithKeys(fn ($c) => [$c->id => $c->nome . ($c->integracaoInter?->ativo ? ' (Inter)' : '')]))
+                    ->helperText('Títulos novos deste empreendimento usam esta conta (boleto, Pix e extrato)')
+                    ->columnSpan(2),
                 Textarea::make('descricao')->label('Descrição')->rows(2)->columnSpanFull(),
             ])->columns(4)->columnSpanFull(),
         ]);
@@ -63,11 +68,12 @@ class ProjetoResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with('contaBancaria'))->columns([
             TextColumn::make('nome')->label('Nome')->searchable()->sortable()->weight('medium'),
             TextColumn::make('status')->sortable()->label('Status')->badge()
                 ->colors(['gray' => 'planejamento', 'info' => 'em_andamento', 'success' => 'concluido', 'danger' => 'cancelado'])
                 ->formatStateUsing(fn ($state) => match($state) { 'planejamento' => 'Planejamento', 'em_andamento' => 'Em Andamento', 'concluido' => 'Concluído', 'cancelado' => 'Cancelado', default => $state }),
+            TextColumn::make('contaBancaria.nome')->label('Empresa / Conta')->placeholder('—')->badge()->color('gray'),
             TextColumn::make('data_inicio')->sortable()->label('Início')->date('d/m/Y')->placeholder('—'),
             TextColumn::make('data_previsao_fim')->sortable()->label('Previsão Fim')->date('d/m/Y')->placeholder('—'),
             TextColumn::make('avanco_fisico')->label('Avanço Físico')->state(fn ($record) => $record->avancoFisico().'%')->badge()
@@ -81,6 +87,20 @@ class ProjetoResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel("Fechar")
                     ->slideOver()->modalWidth("6xl"),
+                Action::make('aplicarConta')->label('Aplicar conta aos títulos')->icon('heroicon-o-arrows-right-left')->color('gray')
+                    ->visible(fn ($record) => (bool) $record->conta_bancaria_id)
+                    ->requiresConfirmation()
+                    ->modalHeading('Aplicar conta aos títulos existentes')
+                    ->modalDescription(function ($record) {
+                        $cr = \App\Models\ContaReceber::where('projeto_id', $record->id)->whereNull('conta_bancaria_id')->count();
+                        $cp = \App\Models\ContaPagar::where('projeto_id', $record->id)->whereNull('conta_bancaria_id')->count();
+                        return "Vincula à conta \"{$record->contaBancaria?->nome}\" os títulos deste empreendimento que estão sem conta: {$cr} a receber e {$cp} a pagar. Títulos que já têm conta não são alterados.";
+                    })
+                    ->action(function ($record) {
+                        $cr = \Illuminate\Support\Facades\DB::table('contas_receber')->where('projeto_id', $record->id)->whereNull('conta_bancaria_id')->update(['conta_bancaria_id' => $record->conta_bancaria_id]);
+                        $cp = \Illuminate\Support\Facades\DB::table('contas_pagar')->where('projeto_id', $record->id)->whereNull('conta_bancaria_id')->update(['conta_bancaria_id' => $record->conta_bancaria_id]);
+                        \Filament\Notifications\Notification::make()->title("Conta aplicada: {$cr} a receber, {$cp} a pagar")->success()->send();
+                    }),
                 EditAction::make(), DeleteAction::make()
             ])
         ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])])
