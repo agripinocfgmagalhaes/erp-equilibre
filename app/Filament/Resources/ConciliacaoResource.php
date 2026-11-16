@@ -20,6 +20,7 @@ class ConciliacaoResource extends Resource
     protected static string | \UnitEnum | null $navigationGroup = 'Financeiro';
     protected static ?int $navigationSort = 2;
     protected static ?string $slug = 'conciliacao';
+    protected static bool $shouldRegisterNavigation = false;
     public static function table(Table $table): Table
     {
         return $table->modifyQueryUsing(fn (Builder $query) => $query->with('contaBancaria')->where('origem', 'extrato_inter')->where('conciliado', false))
