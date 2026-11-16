@@ -75,7 +75,7 @@ class ContaBancariaResource extends Resource
     }
     public static function table(Table $table): Table
     {
-        return $table->modifyQueryUsing(fn ($q) => $q->with('integracaoInter'))->columns([
+        return $table->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with('integracaoInter'))->columns([
             TextColumn::make('nome')->sortable()->label('Identificação')->searchable()->weight('medium'),
             TextColumn::make('banco')->sortable()->label('Banco')->placeholder('—'),
             TextColumn::make('tipo')->sortable()->label('Tipo')->badge()->formatStateUsing(fn ($state) => match($state) { 'corrente' => 'Conta Corrente', 'poupanca' => 'Poupança', 'caixa' => 'Caixa', default => $state }),
