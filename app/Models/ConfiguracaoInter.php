@@ -36,7 +36,7 @@ class ConfiguracaoInter extends Model
         if ($registro->conta_bancaria_id && ($c = $ativas->firstWhere('conta_bancaria_id', $registro->conta_bancaria_id))) {
             return $c;
         }
-        if ($ativas->count() > 1) {
+        if ($registro->conta_bancaria_id && $ativas->count() > 1) {
             throw new \Exception('Ha mais de uma conta Inter ativa: informe a Conta Bancaria do titulo (vinculada a uma conta Inter).');
         }
         return static::atual();
