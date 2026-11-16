@@ -23,6 +23,31 @@ class InterBoletoService
             : 'https://cdpj-sandbox.partners.uatinter.co';
     }
 
+    public function usar(ConfiguracaoInter|int $conta): static
+    {
+        $conta = $conta instanceof ConfiguracaoInter ? $conta : ConfiguracaoInter::findOrFail($conta);
+        if (!$conta->configurado()) {
+            throw new Exception('Conta Inter "' . ($conta->apelido ?: '#' . $conta->id) . '" nao configurada.');
+        }
+        $this->config = $conta;
+        $this->baseUrl = $conta->ambiente === 'producao'
+            ? 'https://cdpj.partners.bancointer.com.br'
+            : 'https://cdpj-sandbox.partners.uatinter.co';
+        return $this;
+    }
+
+    /** Escolhe a conta Inter do titulo (inter_conta_id > conta bancaria > padrao) e a grava nele. */
+    private function ajustar($registro): void
+    {
+        $conta = ConfiguracaoInter::resolverPara($registro);
+        if ((int) $conta->id !== (int) $this->config->id) {
+            $this->usar($conta);
+        }
+        if (!$registro->inter_conta_id) {
+            $registro->forceFill(['inter_conta_id' => $this->config->id])->save();
+        }
+    }
+
     private function http()
     {
         return Http::withOptions([
@@ -35,7 +60,7 @@ class InterBoletoService
 
     public function token(): string
     {
-        return Cache::remember('inter_token', 55 * 60, function () {
+        return Cache::remember('inter_token_' . $this->config->id, 55 * 60, function () {
             $res = $this->http()->asForm()->post("{$this->baseUrl}/oauth/v2/token", [
                 'client_id' => $this->config->client_id,
                 'client_secret' => $this->config->client_secret,
@@ -49,6 +74,7 @@ class InterBoletoService
 
     public function emitir(ContaReceber $conta): array
     {
+        $this->ajustar($conta);
         if ($conta->inter_codigo_solicitacao) {
             return $this->consultar($conta);
         }
@@ -110,6 +136,7 @@ class InterBoletoService
 
     public function consultar(ContaReceber $conta): array
     {
+        $this->ajustar($conta);
         $res = $this->http()->withToken($this->token())
             ->get("{$this->baseUrl}/cobranca/v3/cobrancas/{$conta->inter_codigo_solicitacao}");
 
@@ -168,6 +195,7 @@ class InterBoletoService
 
     public function pdfBase64(ContaReceber $conta): string
     {
+        $this->ajustar($conta);
         $res = $this->http()->withToken($this->token())
             ->get("{$this->baseUrl}/cobranca/v3/cobrancas/{$conta->inter_codigo_solicitacao}/pdf");
         if ($res->failed()) throw new Exception('Falha ao baixar PDF: ' . $res->body());
@@ -176,6 +204,7 @@ class InterBoletoService
 
     public function cancelar(ContaReceber $conta, string $motivo = 'ACERTOS'): void
     {
+        $this->ajustar($conta);
         $res = $this->http()->withToken($this->token())
             ->post("{$this->baseUrl}/cobranca/v3/cobrancas/{$conta->inter_codigo_solicitacao}/cancelar", [
                 'motivoCancelamento' => $motivo,
@@ -186,6 +215,7 @@ class InterBoletoService
 
     public function cancelarBoleto(ContaReceber $conta, string $motivo = 'ACERTOS'): void
     {
+        $this->ajustar($conta);
         if (! $conta->inter_codigo_solicitacao) {
             throw new Exception('Título sem boleto emitido.');
         }
@@ -199,12 +229,13 @@ class InterBoletoService
         }
         $conta->update([
             'inter_codigo_solicitacao' => null, 'inter_situacao' => null, 'inter_emitido_em' => null,
-            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null,
+            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_conta_id' => null,
         ]);
     }
 
     public function reemitir(ContaReceber $conta, array $novos = []): array
     {
+        $this->ajustar($conta);
         $antigo = $conta->inter_codigo_solicitacao;
         if ($antigo) {
             $this->consultar($conta);
@@ -218,7 +249,7 @@ class InterBoletoService
         }
         $conta->update($novos + [
             'inter_codigo_solicitacao' => null, 'inter_situacao' => null, 'inter_emitido_em' => null,
-            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null,
+            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_conta_id' => null,
         ]);
         $res = $this->emitir($conta->fresh());
         if ($antigo && $conta->fresh()->inter_codigo_solicitacao === $antigo) {

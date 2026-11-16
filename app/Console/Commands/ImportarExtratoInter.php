@@ -1,38 +1,74 @@
 <?php
 namespace App\Console\Commands;
 
+use App\Models\ConfiguracaoInter;
 use App\Models\ContaBancaria;
 use App\Models\ContaPagar;
 use App\Models\ContaReceber;
 use App\Models\LancamentoBancario;
 use App\Services\InterExtratoService;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 
 class ImportarExtratoInter extends Command
 {
-    protected $signature = 'financeiro:importar-extrato {--dias=7}';
-    protected $description = 'Importa o extrato do Inter para lancamentos_bancarios e tenta conciliar automaticamente Pix enviados';
+    protected $signature = 'financeiro:importar-extrato {--dias=7} {--conta= : ID da conta Inter (padrao: todas as ativas)}';
+    protected $description = 'Importa o extrato das contas Inter ativas para lancamentos_bancarios e tenta conciliar automaticamente';
 
     public function handle(InterExtratoService $service): int
     {
-        $dias = (int) $this->option('dias');
-        $dataInicio = now()->subDays($dias)->format('Y-m-d');
+        $dataInicio = now()->subDays((int) $this->option('dias'))->format('Y-m-d');
         $dataFim = now()->format('Y-m-d');
+        $padraoId = (int) ConfiguracaoInter::atual()->id;
 
-        $config = \App\Models\ConfiguracaoInter::atual();
-        $contaBancaria = $config->conta_bancaria_id ? ContaBancaria::find($config->conta_bancaria_id) : null;
-        if (!$contaBancaria) {
-            $this->error('Nenhuma ContaBancaria vinculada a integracao Inter. Configure em Configuracoes > Integracao Inter.');
+        $contas = ConfiguracaoInter::where('ativo', true)
+            ->when($this->option('conta'), fn ($q, $id) => $q->where('id', $id))
+            ->orderBy('id')->get();
+
+        if ($contas->isEmpty()) {
+            $this->error('Nenhuma conta Inter ativa encontrada.');
             return self::FAILURE;
         }
 
+        $falhas = 0;
+        foreach ($contas as $config) {
+            $nome = $config->apelido ?: '#' . $config->id;
+            $contaBancaria = $config->conta_bancaria_id ? ContaBancaria::find($config->conta_bancaria_id) : null;
+
+            if (!$contaBancaria) {
+                $this->error("[{$nome}] sem ContaBancaria vinculada. Configure em Configuracoes > Contas Inter.");
+                $falhas++;
+                continue;
+            }
+            if (!$config->configurado()) {
+                $this->error("[{$nome}] credenciais incompletas.");
+                $falhas++;
+                continue;
+            }
+
+            try {
+                $this->info("[{$nome}] importando {$dataInicio} a {$dataFim}");
+                $this->importar($service->usar($config), $config, $contaBancaria, $dataInicio, $dataFim, (int) $config->id === $padraoId);
+            } catch (\Throwable $e) {
+                $this->error("[{$nome}] falhou: " . $e->getMessage());
+                $falhas++;
+            }
+        }
+
+        return $falhas ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function importar(InterExtratoService $service, ConfiguracaoInter $config, ContaBancaria $contaBancaria, string $dataInicio, string $dataFim, bool $ehPadrao): void
+    {
         $resposta = $service->buscarExtrato($dataInicio, $dataFim);
         $transacoes = $resposta['transacoes'] ?? $resposta;
 
+        // contas que nao sao a padrao entram no hash: evita colisao entre transacoes identicas de contas diferentes
+        $sal = $ehPadrao ? '' : $config->id . '|';
         $novos = 0; $conciliadosAuto = 0; $duplicados = 0;
 
         foreach ($transacoes as $t) {
-            $hash = md5(($t['dataEntrada'] ?? '') . '|' . ($t['tipoTransacao'] ?? '') . '|' . ($t['tipoOperacao'] ?? '') . '|' . ($t['valor'] ?? '') . '|' . ($t['descricao'] ?? ''));
+            $hash = md5($sal . ($t['dataEntrada'] ?? '') . '|' . ($t['tipoTransacao'] ?? '') . '|' . ($t['tipoOperacao'] ?? '') . '|' . ($t['valor'] ?? '') . '|' . ($t['descricao'] ?? ''));
 
             if (LancamentoBancario::where('inter_transacao_id', $hash)->exists()) {
                 $duplicados++;
@@ -51,7 +87,7 @@ class ImportarExtratoInter extends Command
                 ->whereBetween('data', [now()->parse($data)->subDays(5), now()->parse($data)->addDays(5)])
                 ->first();
 
-            $lancamento = LancamentoBancario::create([
+            $lancamento = new LancamentoBancario([
                 'conta_bancaria_id' => $contaBancaria->id,
                 'tipo' => $tipo,
                 'descricao' => $t['descricao'] ?? ($t['titulo'] ?? 'Lancamento Inter'),
@@ -63,7 +99,10 @@ class ImportarExtratoInter extends Command
                 'conciliado_em' => $espelho ? now() : null,
                 'origem_id' => $espelho?->origem_id,
             ]);
+            $lancamento->inter_conta_id = $config->id;
+            $lancamento->save();
             $novos++;
+
             if ($espelho) {
                 $espelho->delete();
                 $conciliadosAuto++;
@@ -72,6 +111,7 @@ class ImportarExtratoInter extends Command
 
             if (($t['tipoOperacao'] ?? '') === 'D' && ($t['tipoTransacao'] ?? '') === 'PIX') {
                 $candidatos = ContaPagar::whereNotNull('inter_pix_e2e_id')
+                    ->where('inter_conta_id', $config->id)
                     ->whereDate('inter_pix_enviado_em', $lancamento->data)
                     ->where('valor', $lancamento->valor)
                     ->get();
@@ -91,9 +131,16 @@ class ImportarExtratoInter extends Command
                 $candidatos = ContaReceber::where('status', '!=', 'cancelado')
                     ->where('valor', $lancamento->valor)
                     ->whereBetween('data_vencimento', [
-                        \Carbon\Carbon::parse($lancamento->data)->subDays(5),
-                        \Carbon\Carbon::parse($lancamento->data)->addDays(5),
+                        Carbon::parse($lancamento->data)->subDays(5),
+                        Carbon::parse($lancamento->data)->addDays(5),
                     ])
+                    ->where(function ($q) use ($config, $contaBancaria, $ehPadrao) {
+                        $q->where('inter_conta_id', $config->id)
+                          ->orWhere('conta_bancaria_id', $contaBancaria->id);
+                        if ($ehPadrao) {
+                            $q->orWhere(fn ($w) => $w->whereNull('inter_conta_id')->whereNull('conta_bancaria_id'));
+                        }
+                    })
                     ->get();
 
                 if ($candidatos->count() === 1) {
@@ -108,7 +155,6 @@ class ImportarExtratoInter extends Command
             }
         }
 
-        $this->info("Importados: {$novos} | Conciliados automaticamente: {$conciliadosAuto} | Ja existiam: {$duplicados}");
-        return self::SUCCESS;
+        $this->info("   Importados: {$novos} | Conciliados automaticamente: {$conciliadosAuto} | Ja existiam: {$duplicados}");
     }
 }

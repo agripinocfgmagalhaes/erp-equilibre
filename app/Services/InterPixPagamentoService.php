@@ -23,6 +23,31 @@ class InterPixPagamentoService
             : 'https://cdpj-sandbox.partners.uatinter.co';
     }
 
+    public function usar(ConfiguracaoInter|int $conta): static
+    {
+        $conta = $conta instanceof ConfiguracaoInter ? $conta : ConfiguracaoInter::findOrFail($conta);
+        if (!$conta->configurado()) {
+            throw new Exception('Conta Inter "' . ($conta->apelido ?: '#' . $conta->id) . '" nao configurada.');
+        }
+        $this->config = $conta;
+        $this->baseUrl = $conta->ambiente === 'producao'
+            ? 'https://cdpj.partners.bancointer.com.br'
+            : 'https://cdpj-sandbox.partners.uatinter.co';
+        return $this;
+    }
+
+    /** Escolhe a conta Inter do titulo (inter_conta_id > conta bancaria > padrao) e a grava nele. */
+    private function ajustar($registro): void
+    {
+        $conta = ConfiguracaoInter::resolverPara($registro);
+        if ((int) $conta->id !== (int) $this->config->id) {
+            $this->usar($conta);
+        }
+        if (!$registro->inter_conta_id) {
+            $registro->forceFill(['inter_conta_id' => $this->config->id])->save();
+        }
+    }
+
     private function http()
     {
         return Http::withOptions([
@@ -35,7 +60,7 @@ class InterPixPagamentoService
 
     public function token(): string
     {
-        return Cache::remember('inter_token_pix_pagamento', 55 * 60, function () {
+        return Cache::remember('inter_token_pix_pagamento_' . $this->config->id, 55 * 60, function () {
             $res = $this->http()->asForm()->post("{$this->baseUrl}/oauth/v2/token", [
                 'client_id' => $this->config->client_id,
                 'client_secret' => $this->config->client_secret,
@@ -72,6 +97,7 @@ class InterPixPagamentoService
      */
     public function enviar(ContaPagar $conta, string $chavePix, string $tipoChave, ?float $valor = null): array
     {
+        $this->ajustar($conta);
         $valor = $valor ?? (float) $conta->valor;
 
         $payload = [
@@ -114,6 +140,7 @@ class InterPixPagamentoService
      */
     public function consultar(ContaPagar $conta): array
     {
+        $this->ajustar($conta);
         if (!$conta->inter_pix_e2e_id) {
             throw new Exception('ContaPagar sem inter_pix_e2e_id - nunca foi enviada via Pix.');
         }

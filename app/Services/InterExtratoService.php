@@ -22,6 +22,19 @@ class InterExtratoService
             : 'https://cdpj-sandbox.partners.uatinter.co';
     }
 
+    public function usar(ConfiguracaoInter|int $conta): static
+    {
+        $conta = $conta instanceof ConfiguracaoInter ? $conta : ConfiguracaoInter::findOrFail($conta);
+        if (!$conta->configurado()) {
+            throw new Exception('Conta Inter "' . ($conta->apelido ?: '#' . $conta->id) . '" nao configurada.');
+        }
+        $this->config = $conta;
+        $this->baseUrl = $conta->ambiente === 'producao'
+            ? 'https://cdpj.partners.bancointer.com.br'
+            : 'https://cdpj-sandbox.partners.uatinter.co';
+        return $this;
+    }
+
     private function http()
     {
         return Http::withOptions([
@@ -34,7 +47,7 @@ class InterExtratoService
 
     public function token(): string
     {
-        return Cache::remember('inter_token_extrato', 55 * 60, function () {
+        return Cache::remember('inter_token_extrato_' . $this->config->id, 55 * 60, function () {
             $res = $this->http()->asForm()->post("{$this->baseUrl}/oauth/v2/token", [
                 'client_id' => $this->config->client_id,
                 'client_secret' => $this->config->client_secret,

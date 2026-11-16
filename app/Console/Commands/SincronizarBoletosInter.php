@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 
 class SincronizarBoletosInter extends Command
 {
-    protected $signature = 'boletos:sincronizar-inter {--de=2026-09-01} {--ate=} {--situacao=A_RECEBER} {--status=aberto}';
+    protected $signature = 'boletos:sincronizar-inter {--de=2026-09-01} {--ate=} {--situacao=A_RECEBER} {--status=aberto} {--conta= : ID da conta Inter (padrao: conta padrao)}';
     protected $description = 'Casa boletos existentes no Inter (emitidos fora do sistema) com Contas a Receber, por CPF + valor + vencimento';
 
     public function handle(InterBoletoService $service): int
@@ -17,6 +17,9 @@ class SincronizarBoletosInter extends Command
         $ate = $this->option('ate') ?: now()->addMonths(2)->format('Y-m-d');
         $situacaoInter = $this->option('situacao');
         $statusCr = array_map('trim', explode(',', $this->option('status')));
+        $config = $this->option('conta') ? \App\Models\ConfiguracaoInter::findOrFail($this->option('conta')) : \App\Models\ConfiguracaoInter::atual();
+        $service->usar($config);
+        $this->info('Conta Inter: ' . ($config->apelido ?: '#' . $config->id));
 
         $this->info("Buscando cobrancas '{$situacaoInter}' no Inter de {$de} ate {$ate}...");
         $cobrancas = $service->listar($de, $ate, $situacaoInter);
@@ -46,6 +49,7 @@ class SincronizarBoletosInter extends Command
 
             $conta = ContaReceber::whereNull('inter_codigo_solicitacao')
                 ->whereIn('status', $statusCr)
+                ->where(fn ($q) => $q->whereNull('conta_bancaria_id')->orWhere('conta_bancaria_id', $config->conta_bancaria_id))
                 ->where('data_vencimento', '>=', $de)
                 ->where('valor', $valor)
                 ->whereHas('cliente', function ($q) use ($cpfPagador) {
@@ -65,6 +69,7 @@ class SincronizarBoletosInter extends Command
                 continue;
             }
 
+            $conta->forceFill(['inter_conta_id' => $config->id]);
             $conta->update([
                 'inter_codigo_solicitacao' => $codigoSolicitacao,
                 'inter_situacao' => $situacao,
