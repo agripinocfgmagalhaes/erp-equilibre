@@ -49,13 +49,7 @@ class ProjetoResource extends Resource
                     ->options(['gray' => 'Cinza', 'primary' => 'Slate', 'success' => 'Verde', 'danger' => 'Vermelho', 'warning' => 'Amarelo', 'info' => 'Azul Claro', 'blue' => 'Azul', 'purple' => 'Roxo', 'pink' => 'Rosa', 'orange' => 'Laranja']),
                 DatePicker::make('data_inicio')->label('Início')->displayFormat('d/m/Y'),
                 DatePicker::make('data_previsao_fim')->label('Previsão de Fim')->displayFormat('d/m/Y'),
-                TextInput::make('valor_orcamento')->label('Orçamento Total da Obra')->numeric()->prefix('R$')
-                    ->mask(RawJs::make('$money($input, \',\', \'.\')'))->extraInputAttributes(['type' => 'text'])
-                    ->stripCharacters('.')
-                    ->extraInputAttributes(['type' => 'text'])
-                    ->dehydrateStateUsing(fn ($state) => \App\Support\Dinheiro::parse($state))
-                    ->formatStateUsing(fn ($state) => \App\Support\Dinheiro::formatar($state))
-                    ->helperText('Base para o % de avanço financeiro'),
+                TextInput::make('valor_orcamento')->label('Orçamento Total da Obra')->numeric()->prefix('R$')->step(0.01)->helperText('Base para o % de avanço financeiro'),
                 Select::make('conta_bancaria_id')->label('Empresa / Conta bancária')->native(false)->searchable()
                     ->options(fn () => \App\Models\ContaBancaria::where('ativo', true)->with('integracaoInter')->orderBy('nome')->get()
                         ->mapWithKeys(fn ($c) => [$c->id => $c->nome . ($c->integracaoInter?->ativo ? ' (Inter)' : '')]))
