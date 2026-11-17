@@ -53,8 +53,8 @@ class ProjetoResource extends Resource
                     ->mask(RawJs::make('$money($input, \',\', \'.\')'))->extraInputAttributes(['type' => 'text'])
                     ->stripCharacters('.')
                     ->extraInputAttributes(['type' => 'text'])
-                    ->dehydrateStateUsing(fn ($state) => $state !== null && $state !== '' ? (float) str_replace(['.', ','], ['', '.'], $state) : null)
-                    ->formatStateUsing(fn ($state) => $state !== null ? number_format((float) $state, 2, ',', '.') : null)
+                    ->dehydrateStateUsing(fn ($state) => \App\Support\Dinheiro::parse($state))
+                    ->formatStateUsing(fn ($state) => \App\Support\Dinheiro::formatar($state))
                     ->helperText('Base para o % de avanço financeiro'),
                 Select::make('conta_bancaria_id')->label('Empresa / Conta bancária')->native(false)->searchable()
                     ->options(fn () => \App\Models\ContaBancaria::where('ativo', true)->with('integracaoInter')->orderBy('nome')->get()

@@ -38,8 +38,8 @@ class UnidadesRelationManager extends RelationManager
             TextInput::make('valor_tabela')->label('Valor de Tabela')->prefix('R$')->default(0)
                 ->mask(RawJs::make('$money($input, \',\', \'.\')'))->extraInputAttributes(['type' => 'text'])
                 ->stripCharacters('.')
-                ->dehydrateStateUsing(fn ($state) => $state !== null ? (float) str_replace(['.', ','], ['', '.'], $state) : null)
-                ->formatStateUsing(fn ($state) => $state !== null ? number_format((float) $state, 2, ',', '.') : null),
+                ->dehydrateStateUsing(fn ($state) => \App\Support\Dinheiro::parse($state) ?? 0)
+                ->formatStateUsing(fn ($state) => \App\Support\Dinheiro::formatar($state)),
             Select::make('status')->label('Status')->native(false)->default('disponivel')
                 ->options(['disponivel' => 'Disponível', 'reservado' => 'Reservado', 'vendido' => 'Vendido', 'indisponivel' => 'Indisponível']),
         ])->columns(2);
