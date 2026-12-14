@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('financeiro:importar-extrato')->hourly();
 Schedule::command('financeiro:atualizar-vencidos')->hourly();
+Schedule::command('financeiro:conferir-saldos')->twiceDailyAt(8, 19, 25)->withoutOverlapping();
