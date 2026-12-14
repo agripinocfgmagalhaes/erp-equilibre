@@ -8,6 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ContaPagar extends Model
 {
+    use \Spatie\Activitylog\Traits\LogsActivity;
+    protected static $recordEvents = ['updated', 'deleted'];
+
+    public function getActivitylogOptions(): \Spatie\Activitylog\LogOptions
+    {
+        return \Spatie\Activitylog\LogOptions::defaults()->logAll()->logExcept(['updated_at', 'created_at'])->logOnlyDirty()->dontSubmitEmptyLogs();
+    }
+
     use \App\Models\Concerns\HerdaContaDoProjeto;
 
     protected $table = 'contas_pagar';

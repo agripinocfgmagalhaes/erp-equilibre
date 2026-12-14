@@ -42,7 +42,7 @@ class ConciliacaoResource extends Resource
                 ])->query(fn ($query, array $data) => $query->when($data['data_de'], fn ($q, $v) => $q->whereDate('data', '>=', $v))->when($data['data_ate'], fn ($q, $v) => $q->whereDate('data', '<=', $v)))->columns(2),
             ])
             ->recordActions([
-                Action::make('conciliar')->label('Conciliar')->icon('heroicon-o-link')->color('warning')
+                Action::make('conciliar')->hidden(fn () => ! auth()->user()?->can('Conciliar:LancamentoBancario'))->label('Conciliar')->icon('heroicon-o-link')->color('warning')
                     ->fillForm(function (LancamentoBancario $record) {
                         $candidato = null;
                         $destino = null;
@@ -98,10 +98,12 @@ class ConciliacaoResource extends Resource
                     ->action(function (LancamentoBancario $record, array $data) {
                         if ($data['destino'] === 'vincular_cp') {
                             $conta = \App\Models\ContaPagar::find($data['titulo_id']);
+                            if (! $conta || \App\Models\LancamentoBancario::tituloCoberto('saida', $conta, $record->id)) { \Filament\Notifications\Notification::make()->title('Título já coberto por outro lançamento do extrato (ou não selecionado)')->danger()->send(); return; }
                             \App\Models\ContaPagar::withoutEvents(fn () => $conta?->darBaixa($record->valor, $record->data->toDateString()));
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'vincular_cr') {
                             $conta = \App\Models\ContaReceber::find($data['titulo_id']);
+                            if (! $conta || \App\Models\LancamentoBancario::tituloCoberto('entrada', $conta, $record->id)) { \Filament\Notifications\Notification::make()->title('Título já coberto por outro lançamento do extrato (ou não selecionado)')->danger()->send(); return; }
                             \App\Models\ContaReceber::withoutEvents(fn () => $conta?->update(['status' => 'recebido', 'valor_recebido' => $record->valor, 'data_recebimento' => $record->data]));
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'gerar_cp') {

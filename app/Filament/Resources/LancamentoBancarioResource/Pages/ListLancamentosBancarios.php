@@ -43,7 +43,7 @@ class ListLancamentosBancarios extends ListRecords
                         Notification::make()->title('Falha ao atualizar extrato')->body($e->getMessage())->danger()->send();
                     }
                 }),
-            Action::make('novaTransferencia')->label('Nova Transferência')->icon('heroicon-o-arrows-right-left')->color('gray')->slideOver()
+            Action::make('novaTransferencia')->hidden(fn () => ! auth()->user()?->can('Transferir:LancamentoBancario'))->label('Nova Transferência')->icon('heroicon-o-arrows-right-left')->color('gray')->slideOver()
                 ->schema([
                     Select::make('conta_origem_id')->label('Conta de Origem')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->required(),
                     Select::make('conta_destino_id')->label('Conta de Destino')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->required()->different('conta_origem_id'),

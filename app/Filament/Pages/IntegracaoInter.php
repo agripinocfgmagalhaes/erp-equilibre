@@ -39,7 +39,7 @@ class IntegracaoInter extends Page implements HasForms
                     ->options(['sandbox' => 'Sandbox (testes)', 'producao' => 'Producao'])
                     ->required()->native(false),
                 TextInput::make('client_id')->label('Client ID')->required(),
-                TextInput::make('client_secret')->label('Client Secret')->password()->revealable()->required(),
+                TextInput::make('client_secret')->label('Client Secret')->password()->revealable()->required(fn () => blank(ConfiguracaoInter::atual()->client_secret))->dehydrated(fn ($state) => filled($state))->placeholder('Em branco = manter o atual'),
                 TextInput::make('conta_corrente')->label('Conta Corrente'),
                 \Filament\Forms\Components\Select::make('conta_bancaria_id')->label('Conta Bancaria (sistema)')->options(\App\Models\ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->helperText('Qual conta bancaria do ERP corresponde a essa integracao Inter'),
                 TextInput::make('cedente_cnpj')->label('CNPJ Cedente')->required()->mask('99.999.999/9999-99'),

@@ -60,7 +60,7 @@ class ContratoVendaResource extends Resource
         return $schema->components([
             Section::make('Dados do Contrato')->schema([
                 TextInput::make('numero')->label('Número')->disabled()->dehydrated(false)->maxLength(20),
-                Select::make('status')->label('Status')->native(false)->default('ativo')->options(['ativo' => 'Ativo', 'distratado' => 'Distratado', 'cancelado' => 'Cancelado']),
+                Select::make('status')->label('Status')->native(false)->default('ativo')->disabled(fn (string $operation) => $operation === 'edit' && ! auth()->user()?->can('Distratar:ContratoVenda'))->options(['ativo' => 'Ativo', 'distratado' => 'Distratado', 'cancelado' => 'Cancelado']),
                 DatePicker::make('data_contrato')->label('Data do Contrato')->displayFormat('d/m/Y')->default(now())->required(),
                 DatePicker::make('data_entrega_prevista')->label('Previsão de Entrega')->displayFormat('d/m/Y'),
             ])->columns(2)->columnSpanFull(),

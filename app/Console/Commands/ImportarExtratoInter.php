@@ -67,10 +67,22 @@ class ImportarExtratoInter extends Command
         $sal = $ehPadrao ? '' : $config->id . '|';
         $novos = 0; $conciliadosAuto = 0; $duplicados = 0;
 
+        $ocorr = [];
         foreach ($transacoes as $t) {
-            $hash = md5($sal . ($t['dataEntrada'] ?? '') . '|' . ($t['tipoTransacao'] ?? '') . '|' . ($t['tipoOperacao'] ?? '') . '|' . ($t['valor'] ?? '') . '|' . ($t['descricao'] ?? ''));
+            $base = md5($sal . ($t['dataEntrada'] ?? '') . '|' . ($t['tipoTransacao'] ?? '') . '|' . ($t['tipoOperacao'] ?? '') . '|' . ($t['valor'] ?? '') . '|' . ($t['descricao'] ?? ''));
+            $chave = ($t['dataEntrada'] ?? '') . '|' . ($t['tipoOperacao'] ?? '') . '|' . ($t['valor'] ?? '') . '|' . ($t['descricao'] ?? '');
+            $ocorr[$chave] = ($ocorr[$chave] ?? 0) + 1;
+            $n = $ocorr[$chave];
+            $hash = $n === 1 ? $base : md5($base . '#' . $n);
 
-            if (LancamentoBancario::where('inter_transacao_id', $hash)->exists()) {
+            if (LancamentoBancario::where('inter_transacao_id', $hash)->exists()
+                || LancamentoBancario::where('origem', 'extrato_inter')
+                    ->where('conta_bancaria_id', $contaBancaria->id)
+                    ->where('tipo', ($t['tipoOperacao'] ?? '') === 'C' ? 'entrada' : 'saida')
+                    ->whereDate('data', $t['dataEntrada'] ?? now()->toDateString())
+                    ->where('valor', number_format((float) ($t['valor'] ?? 0), 2, '.', ''))
+                    ->where('descricao', $t['descricao'] ?? ($t['titulo'] ?? 'Lancamento Inter'))
+                    ->count() >= $n) {
                 $duplicados++;
                 continue;
             }
@@ -114,7 +126,7 @@ class ImportarExtratoInter extends Command
                     ->where('inter_conta_id', $config->id)
                     ->whereDate('inter_pix_enviado_em', $lancamento->data)
                     ->where('valor', $lancamento->valor)
-                    ->get();
+                    ->get()->reject(fn ($c) => LancamentoBancario::tituloCoberto('saida', $c, $lancamento->id))->values();
 
                 if ($candidatos->count() === 1) {
                     $conta = $candidatos->first();
@@ -128,7 +140,16 @@ class ImportarExtratoInter extends Command
             }
 
             if (($t['tipoOperacao'] ?? '') === 'C') {
-                $candidatos = ContaReceber::where('status', '!=', 'cancelado')
+                $porBoleto = null;
+                if (preg_match('/^RECEBIMENTO TITULO.*?(\d+)\s*$/', (string) $lancamento->descricao, $mb)) {
+                    $doc = ltrim($mb[1], '0');
+                    if ($doc !== '') {
+                        $porBoleto = ContaReceber::where('status', '!=', 'cancelado')
+                            ->whereRaw("TRIM(LEADING '0' FROM inter_nosso_numero) = ?", [$doc])->first();
+                        if ($porBoleto && LancamentoBancario::tituloCoberto('entrada', $porBoleto, $lancamento->id)) $porBoleto = null;
+                    }
+                }
+                $candidatos = $porBoleto ? collect([$porBoleto]) : (ContaReceber::where('status', '!=', 'cancelado')
                     ->where('valor', $lancamento->valor)
                     ->whereBetween('data_vencimento', [
                         Carbon::parse($lancamento->data)->subDays(5),
@@ -141,7 +162,12 @@ class ImportarExtratoInter extends Command
                             $q->orWhere(fn ($w) => $w->whereNull('inter_conta_id')->whereNull('conta_bancaria_id'));
                         }
                     })
-                    ->get();
+                    ->get()->reject(fn ($c) => LancamentoBancario::tituloCoberto('entrada', $c, $lancamento->id))->values());
+
+                if ($candidatos->count() !== 1 && ($t['tipoTransacao'] ?? '') === 'PIX') {
+                    $porCliente = self::contaPorPagador((string) $lancamento->descricao, (float) $lancamento->valor, (int) $lancamento->id, $lancamento->data);
+                    if ($porCliente) $candidatos = collect([$porCliente]);
+                }
 
                 if ($candidatos->count() === 1) {
                     $conta = $candidatos->first();
@@ -156,5 +182,23 @@ class ImportarExtratoInter extends Command
         }
 
         $this->info("   Importados: {$novos} | Conciliados automaticamente: {$conciliadosAuto} | Ja existiam: {$duplicados}");
+        \App\Models\LancamentoBancario::parearTransferenciasInternas(true);
+    }
+
+    public static function contaPorPagador(string $descricao, float $valor, int $lancamentoId, $data = null): ?ContaReceber
+    {
+        if (! preg_match('/^PIX RECEBIDO - Cp :\d+-(.+)$/u', trim($descricao), $m)) return null;
+        $nome = trim(preg_replace('/\s+/', ' ', $m[1]));
+        if (mb_strlen($nome) < 8) return null;
+        $q = \App\Models\Cliente::query();
+        $q = mb_strlen($nome) >= 28 ? $q->where('nome', 'like', $nome . '%') : $q->where('nome', $nome);
+        $clientes = $q->limit(2)->pluck('id');
+        if ($clientes->count() !== 1) return null;
+        return ContaReceber::where('cliente_id', $clientes->first())
+            ->whereNotIn('status', ['recebido', 'cancelado'])
+            ->where('valor', $valor)
+            ->when($data, fn ($q) => $q->whereDate('data_vencimento', '<=', \Carbon\Carbon::parse($data)->addDays(35)))
+            ->orderBy('data_vencimento')->get()
+            ->first(fn ($c) => ! LancamentoBancario::tituloCoberto('entrada', $c, $lancamentoId));
     }
 }

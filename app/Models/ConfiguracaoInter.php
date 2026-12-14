@@ -8,6 +8,7 @@ class ConfiguracaoInter extends Model
 {
     protected $table = 'configuracoes_inter';
     protected $fillable = ['apelido', 'ativo', 'padrao', 'ambiente', 'client_id', 'client_secret', 'conta_corrente', 'cedente_cnpj', 'cert_path', 'key_path', 'conta_bancaria_id'];
+    protected $hidden = ['client_secret'];
     protected $casts = ['client_secret' => 'encrypted', 'ativo' => 'boolean', 'padrao' => 'boolean'];
 
     protected static function booted(): void

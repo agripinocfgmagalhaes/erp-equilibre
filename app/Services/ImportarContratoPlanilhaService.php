@@ -21,9 +21,10 @@ class ImportarContratoPlanilhaService
         'conjuge_nome' => 11, 'conjuge_cpf' => 12, 'conjuge_profissao' => 13, 'conjuge_telefone' => 14, 'conjuge_email' => 15,
         'cep' => 18,
         'saldo_fsf' => 19, 'valor_imovel' => 20, 'financiamento' => 21, 'subsidio' => 22,
-        'entrada' => 23, 'fgts' => 24, 'sinal' => 25, 'entrada_parcelar' => 26,
-        'qtd_parcelas' => 27, 'juros' => 28, 'valor_parcela' => 29, 'data_parcela' => 30,
-        'balao1' => 31, 'venc_balao1' => 32, 'balao2' => 33, 'venc_balao2' => 34, 'balao3' => 35, 'venc_balao3' => 36,
+        'fgts' => 23, 'sinal' => 24, 'entrada_parcelar' => 25,
+        'qtd_parcelas' => 26, 'juros' => 27, 'valor_parcela' => 28, 'data_parcela' => 29,
+        'balao1' => 30, 'venc_balao1' => 31, 'balao2' => 32, 'venc_balao2' => 33, 'balao3' => 34, 'venc_balao3' => 35,
+        'entrada' => 36,
         'bonus' => 38, 'data_contrato' => 39, 'data_entrega' => 41, 'qualificacao' => 42,
     ];
 
@@ -43,7 +44,11 @@ class ImportarContratoPlanilhaService
     {
         $v = trim($v);
         if ($v === '') return null;
-        return Carbon::createFromFormat('d/m/Y', $v)->toDateString();
+        try {
+            return Carbon::createFromFormat('d/m/Y', $v)->toDateString();
+        } catch (\Throwable $e) {
+            throw new InvalidArgumentException("Data inválida na planilha: \"{$v}\" (esperado dd/mm/aaaa).");
+        }
     }
 
     private function estadoCivil(string $v): ?string
@@ -57,6 +62,8 @@ class ImportarContratoPlanilhaService
 
     public function importar(string $linha): ContratoVenda
     {
+        // campos entre aspas com TAB/quebra dentro (e-mail, qualificação) deslocariam as colunas
+        $linha = preg_replace_callback('/"((?:[^"]|"")*)"/u', fn ($m) => trim(preg_replace('/\s+/u', ' ', str_replace('""', '"', $m[1]))), $linha);
         $campos = explode("\t", $linha);
         if (count($campos) < 43) {
             throw new InvalidArgumentException('Linha colada tem ' . count($campos) . ' colunas, esperado pelo menos 43. Confira se copiou a linha inteira (com os TABs) e não só o texto visível.');
@@ -162,6 +169,7 @@ class ImportarContratoPlanilhaService
                 'taxa_juros' => $taxaJuros,
                 'valor_parcela' => $valorParcela,
                 'data_contrato' => $this->date($get('data_contrato')) ?? now()->toDateString(),
+                'data_primeira_parcela' => $this->date($get('data_parcela')),
                 'data_entrega_prevista' => $this->date($get('data_entrega')),
                 'observacoes' => $observacoes ?: null,
             ]);

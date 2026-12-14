@@ -100,13 +100,13 @@ class LancamentoBancarioResource extends Resource
                 ])->query(fn ($query, array $data) => $query->when($data['data_de'], fn ($q, $v) => $q->whereDate('data', '>=', $v))->when($data['data_ate'], fn ($q, $v) => $q->whereDate('data', '<=', $v)))->columns(2),
             ])
             ->recordActions([
-                Action::make('conciliar')->label('Conciliar')->icon('heroicon-o-link')->color('warning')
+                Action::make('conciliar')->hidden(fn () => ! auth()->user()?->can('Conciliar:LancamentoBancario'))->label('Conciliar')->icon('heroicon-o-link')->color('warning')
                     ->visible(fn (LancamentoBancario $record) => $record->origem === 'extrato_inter' && ! $record->conciliado)
                     ->fillForm(function (LancamentoBancario $record) {
                         $candidato = null;
                         $destino = null;
                         if ($record->tipo === 'saida') {
-                            $candidato = \App\Models\ContaPagar::where('status', '!=', 'cancelado')
+                            $candidato = \App\Models\ContaPagar::where('status', '!=', 'cancelado')->whereNotIn('id', \App\Models\LancamentoBancario::idsCobertos('saida'))->where(\App\Filament\Resources\LancamentoBancarioResource::escopoConta($record))
                                 ->where('valor', $record->valor)
                                 ->whereBetween('data_vencimento', [$record->data->copy()->subDays(5), $record->data->copy()->addDays(5)])
                                 ->orderByRaw("status = 'pago' ASC")
@@ -114,7 +114,7 @@ class LancamentoBancarioResource extends Resource
                                 ->first();
                             if ($candidato) $destino = 'vincular_cp';
                         } elseif ($record->tipo === 'entrada') {
-                            $candidato = \App\Models\ContaReceber::where('status', '!=', 'cancelado')
+                            $candidato = \App\Models\ContaReceber::where('status', '!=', 'cancelado')->whereNotIn('id', \App\Models\LancamentoBancario::idsCobertos('entrada'))->where(\App\Filament\Resources\LancamentoBancarioResource::escopoConta($record))
                                 ->where('valor', $record->valor)
                                 ->whereBetween('data_vencimento', [$record->data->copy()->subDays(5), $record->data->copy()->addDays(5)])
                                 ->orderByRaw("status = 'recebido' ASC")
@@ -128,21 +128,40 @@ class LancamentoBancarioResource extends Resource
                         ];
                     })
                     ->schema(function (LancamentoBancario $record) {
-                        $opcoes = [];
+                        $opcoes = ['sem_titulo' => 'Conciliar sem título (histórico, receita/despesa avulsa ou de terceiros)'];
                         if ($record->tipo === 'saida') $opcoes = ['vincular_cp' => 'Vincular a Conta a Pagar existente', 'gerar_cp' => 'Gerar nova Conta a Pagar'] + $opcoes;
                         if ($record->tipo === 'entrada') $opcoes = ['vincular_cr' => 'Vincular a Conta a Receber existente', 'gerar_cr' => 'Gerar nova Conta a Receber'] + $opcoes;
+                        $opcoes = $opcoes + ['transferencia' => 'Transferência entre contas (conciliar com a outra conta)'];
                         return [
                             \Filament\Forms\Components\Radio::make('destino')->label('O que fazer com esse lançamento?')->options($opcoes)->required()->live()->inline()->inlineLabel(false),
+                            \Filament\Forms\Components\Textarea::make('motivo')->label('Motivo (obrigatório)')->required()
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'sem_titulo'),
+                            Select::make('conta_contraparte_id')->label('Conta da outra ponta')->native(false)->live()
+                                ->options(fn () => \App\Models\ContaBancaria::where('ativo', true)->where('id', '!=', $record->conta_bancaria_id)->pluck('nome', 'id'))
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'transferencia'),
+                            Select::make('lancamento_contraparte_id')->label('Lançamento correspondente no extrato da outra conta (se houver)')->native(false)->searchable()
+                                ->options(function (\Filament\Schemas\Components\Utilities\Get $get) use ($record) {
+                                    if (! $get('conta_contraparte_id')) return [];
+                                    return \App\Models\LancamentoBancario::where('origem', 'extrato_inter')->where('conciliado', false)
+                                        ->where('conta_bancaria_id', $get('conta_contraparte_id'))
+                                        ->where('tipo', $record->tipo === 'saida' ? 'entrada' : 'saida')
+                                        ->where('valor', $record->valor)
+                                        ->whereBetween('data', [$record->data->copy()->subDays(5), $record->data->copy()->addDays(5)])
+                                        ->orderBy('data')->get()
+                                        ->mapWithKeys(fn ($l) => [$l->id => "#{$l->id} - " . $l->data->format('d/m/Y') . ' - R$ ' . number_format((float) $l->valor, 2, ',', '.') . " - {$l->descricao}"]);
+                                })
+                                ->helperText('Se a outra conta também é importada do Inter, selecione aqui o lançamento dela. Deixe vazio só para contas sem extrato (aplicação, caixa).')
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'transferencia' && (bool) $get('conta_contraparte_id')),
                             \Filament\Forms\Components\Placeholder::make('aviso_baixa_manual')->label('')
                                 ->content('Títulos já com baixa manual aparecem marcados com "(já baixado)" — selecionar um deles apenas confirma a baixa com o extrato, sem alterar valores.')
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => in_array($get('destino'), ['vincular_cp', 'vincular_cr'])),
                             Select::make('titulo_id')->label('Título')->searchable()->native(false)
                                 ->options(function (\Filament\Schemas\Components\Utilities\Get $get) use ($record) {
                                     if ($get('destino') === 'vincular_cp') {
-                                        return \App\Models\ContaPagar::where('status', '!=', 'cancelado')->get()->mapWithKeys(fn ($c) => [$c->id => "#{$c->id} - {$c->descricao} - {$c->nome_contato} - Venc: " . $c->data_vencimento?->format('d/m/Y') . " - R$ " . number_format($c->valor, 2, ',', '.') . ($c->status === 'pago' ? ' (já baixado)' : '')]);
+                                        return \App\Models\ContaPagar::where('status', '!=', 'cancelado')->whereNotIn('id', \App\Models\LancamentoBancario::idsCobertos('saida'))->where(\App\Filament\Resources\LancamentoBancarioResource::escopoConta($record))->get()->mapWithKeys(fn ($c) => [$c->id => "#{$c->id} - {$c->descricao} - {$c->nome_contato} - Venc: " . $c->data_vencimento?->format('d/m/Y') . " - R$ " . number_format($c->valor, 2, ',', '.') . ($c->status === 'pago' ? ' (já baixado)' : '')]);
                                     }
                                     if ($get('destino') === 'vincular_cr') {
-                                        return \App\Models\ContaReceber::where('status', '!=', 'cancelado')->with('cliente')->get()->mapWithKeys(fn ($c) => [$c->id => "#{$c->id} - {$c->descricao} - " . ($c->cliente->nome ?? 'sem cliente') . " - Venc: " . $c->data_vencimento?->format('d/m/Y') . " - R$ " . number_format($c->valor, 2, ',', '.') . ($c->status === 'recebido' ? ' (já baixado)' : '')]);
+                                        return \App\Models\ContaReceber::where('status', '!=', 'cancelado')->whereNotIn('id', \App\Models\LancamentoBancario::idsCobertos('entrada'))->where(\App\Filament\Resources\LancamentoBancarioResource::escopoConta($record))->with('cliente')->get()->mapWithKeys(fn ($c) => [$c->id => "#{$c->id} - {$c->descricao} - " . ($c->cliente->nome ?? 'sem cliente') . " - Venc: " . $c->data_vencimento?->format('d/m/Y') . " - R$ " . number_format($c->valor, 2, ',', '.') . ($c->status === 'recebido' ? ' (já baixado)' : '')]);
                                     }
                                     return [];
                                 })
@@ -150,7 +169,7 @@ class LancamentoBancarioResource extends Resource
                             \Filament\Forms\Components\Toggle::make('quitar_outros')->label('Este lançamento também quita outros títulos')->live()
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'vincular_cr'),
                             Select::make('titulos_extra')->label('Outros títulos a quitar')->multiple()->searchable()->native(false)
-                                ->options(fn () => \App\Models\ContaReceber::whereNotIn('status', ['recebido', 'cancelado'])->with('cliente')->get()->mapWithKeys(fn ($c) => [$c->id => "#{$c->id} - {$c->descricao} - " . ($c->cliente->nome ?? 'sem cliente') . ' - Venc: ' . $c->data_vencimento?->format('d/m/Y') . ' - Saldo R$ ' . number_format((float) $c->valor - (float) $c->valor_recebido, 2, ',', '.')]))
+                                ->options(fn () => \App\Models\ContaReceber::whereNotIn('status', ['recebido', 'cancelado'])->where(\App\Filament\Resources\LancamentoBancarioResource::escopoConta($record))->with('cliente')->get()->mapWithKeys(fn ($c) => [$c->id => "#{$c->id} - {$c->descricao} - " . ($c->cliente->nome ?? 'sem cliente') . ' - Venc: ' . $c->data_vencimento?->format('d/m/Y') . ' - Saldo R$ ' . number_format((float) $c->valor - (float) $c->valor_recebido, 2, ',', '.')]))
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'vincular_cr' && (bool) $get('quitar_outros')),
                             Select::make('cliente_id')->label('Cliente')->options(fn () => \App\Models\Cliente::orderBy('nome')->pluck('nome', 'id'))->searchable()->native(false)
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cr'),
@@ -165,9 +184,49 @@ class LancamentoBancarioResource extends Resource
                         ];
                     })
                     ->action(function (LancamentoBancario $record, array $data) {
+                        if (($data['destino'] ?? null) === 'transferencia') {
+                            try {
+                                \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data) {
+                                    $contraId = (int) ($data['conta_contraparte_id'] ?? 0);
+                                    if (! $contraId) throw new \InvalidArgumentException('Selecione a conta da outra ponta da transferência.');
+                                    $grupo = (string) \Illuminate\Support\Str::uuid();
+                                    $nomeContra = \App\Models\ContaBancaria::find($contraId)?->nome;
+                                    $obs = trim(($record->observacoes ? $record->observacoes . ' | ' : '') . 'Transferência ' . ($record->tipo === 'saida' ? 'para ' : 'de ') . $nomeContra);
+                                    $marca = ['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => null, 'transferencia_grupo' => $grupo];
+                                    if (! empty($data['lancamento_contraparte_id'])) {
+                                        $par = \App\Models\LancamentoBancario::lockForUpdate()->find($data['lancamento_contraparte_id']);
+                                        if (! $par || $par->conciliado || (int) $par->conta_bancaria_id !== $contraId || $par->tipo === $record->tipo || round((float) $par->valor, 2) !== round((float) $record->valor, 2)) {
+                                            throw new \InvalidArgumentException('O lançamento escolhido não corresponde a esta transferência (conta, tipo ou valor) ou já está conciliado.');
+                                        }
+                                        $par->update($marca + ['observacoes' => trim(($par->observacoes ? $par->observacoes . ' | ' : '') . 'Transferência ' . ($par->tipo === 'saida' ? 'para ' : 'de ') . ($record->contaBancaria->nome ?? ''))]);
+                                    } else {
+                                        if (\App\Models\ConfiguracaoInter::where('conta_bancaria_id', $contraId)->exists()) {
+                                            throw new \InvalidArgumentException('A outra conta também é importada do Inter. Aguarde o lançamento aparecer no extrato dela e selecione-o, para não contar a transferência duas vezes no saldo.');
+                                        }
+                                        \App\Models\LancamentoBancario::create([
+                                            'conta_bancaria_id' => $contraId, 'tipo' => $record->tipo === 'saida' ? 'entrada' : 'saida',
+                                            'descricao' => 'Transferência ' . ($record->tipo === 'saida' ? 'de ' : 'para ') . ($record->contaBancaria->nome ?? ''),
+                                            'valor' => $record->valor, 'data' => $record->data, 'origem' => 'transferencia', 'transferencia_grupo' => $grupo,
+                                            'conciliado' => true, 'conciliado_em' => now(),
+                                        ]);
+                                    }
+                                    $record->update($marca + ['observacoes' => $obs]);
+                                });
+                                \Filament\Notifications\Notification::make()->title('Transferência conciliada')->success()->send();
+                            } catch (\Throwable $e) {
+                                \Filament\Notifications\Notification::make()->title('Falha ao conciliar transferência')->body($e->getMessage())->danger()->send();
+                            }
+                            return;
+                        }
+
                       try {
-                        if ($data['destino'] === 'vincular_cp') {
+                        if ($data['destino'] === 'sem_titulo') {
+                            $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => null,
+                                'observacoes' => trim(($record->observacoes ? $record->observacoes . ' | ' : '') . 'Conciliado sem título: ' . ($data['motivo'] ?? ''))]);
+                        } elseif ($data['destino'] === 'vincular_cp') {
                             $conta = \App\Models\ContaPagar::find($data['titulo_id']);
+                            if (! $conta) throw new \InvalidArgumentException('Selecione um título para vincular.');
+                            if (\App\Models\LancamentoBancario::tituloCoberto('saida', $conta, $record->id)) throw new \InvalidArgumentException('Este título já está totalmente coberto por outro lançamento do extrato. Se o banco recebeu em duplicidade, trate como pagamento em duplicidade (devolução/crédito) em vez de conciliar de novo.');
                             if ($conta && ! in_array($conta->status, ['pago', 'cancelado'], true)) {
                                 $conta->darBaixa($record->valor, $record->data->toDateString());
                             }
@@ -175,6 +234,8 @@ class LancamentoBancarioResource extends Resource
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'vincular_cr') {
                             $conta = \App\Models\ContaReceber::find($data['titulo_id']);
+                            if (! $conta) throw new \InvalidArgumentException('Selecione um título para vincular.');
+                            if (\App\Models\LancamentoBancario::tituloCoberto('entrada', $conta, $record->id)) throw new \InvalidArgumentException('Este título já está totalmente coberto por outro lançamento do extrato. Se o banco recebeu em duplicidade, trate como pagamento em duplicidade (devolução/crédito) em vez de conciliar de novo.');
                             if ($conta && ! in_array($conta->status, ['recebido', 'cancelado'], true)) {
                                 $ids = ! empty($data['quitar_outros'])
                                     ? array_values(array_unique(array_merge([$conta->id], array_map('intval', $data['titulos_extra'] ?? []))))
@@ -216,6 +277,7 @@ class LancamentoBancarioResource extends Resource
                                 'status' => 'pago',
                                 'conciliado_bancariamente' => true,
                             ]);
+                            $novaConta->forceFill(['conta_bancaria_id' => $record->conta_bancaria_id])->saveQuietly();
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $novaConta->id]);
                         } elseif ($data['destino'] === 'gerar_cr') {
                             $novaConta = \App\Models\ContaReceber::create([
@@ -228,6 +290,7 @@ class LancamentoBancarioResource extends Resource
                                 'status' => 'recebido',
                                 'conciliado_bancariamente' => true,
                             ]);
+                            $novaConta->forceFill(['conta_bancaria_id' => $record->conta_bancaria_id])->saveQuietly();
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $novaConta->id]);
                         }
                         Notification::make()->title('Lançamento conciliado')->success()->send();
@@ -236,7 +299,7 @@ class LancamentoBancarioResource extends Resource
                         Notification::make()->title('Falha ao conciliar')->body($e->getMessage())->danger()->send();
                       }
                     }),
-                Action::make('desfazerConciliacao')->label('Desfazer')->icon('heroicon-o-arrow-uturn-left')->color('gray')
+                Action::make('desfazerConciliacao')->hidden(fn () => ! auth()->user()?->can('Desfazer:LancamentoBancario'))->label('Desfazer')->icon('heroicon-o-arrow-uturn-left')->color('gray')
                     ->visible(fn (LancamentoBancario $record) => $record->origem === 'extrato_inter' && $record->conciliado)
                     ->requiresConfirmation()
                     ->modalHeading('Desfazer conciliação')
@@ -270,7 +333,12 @@ class LancamentoBancarioResource extends Resource
                             }
                         }
 
-                        $record->update(['conciliado' => false, 'conciliado_em' => null, 'conciliado_por' => null, 'origem_id' => null]);
+                        if ($record->transferencia_grupo) {
+                            \App\Models\LancamentoBancario::where('transferencia_grupo', $record->transferencia_grupo)->where('origem', 'transferencia')->where('id', '!=', $record->id)->delete();
+                            \App\Models\LancamentoBancario::where('transferencia_grupo', $record->transferencia_grupo)->where('origem', 'extrato_inter')->where('id', '!=', $record->id)
+                                ->update(['conciliado' => false, 'conciliado_em' => null, 'conciliado_por' => null, 'transferencia_grupo' => null]);
+                        }
+                        $record->update(['conciliado' => false, 'conciliado_em' => null, 'conciliado_por' => null, 'origem_id' => null, 'transferencia_grupo' => null]);
                         Notification::make()->title('Conciliação desfeita')->success()->send();
                     }),
                 EditAction::make()->slideOver()->iconButton()->visible(fn (LancamentoBancario $record) => $record->origem === 'manual'),
@@ -278,6 +346,42 @@ class LancamentoBancarioResource extends Resource
             ])
             ->toolbarActions([])->defaultSort('data', 'desc')->dragReorderableColumns()->stickableColumns();
     }
+    public static function getNavigationBadge(): ?string
+    {
+        $n = static::getModel()::where('origem', 'extrato_inter')->where('conciliado', false)->count();
+        return $n ? (string) $n : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
+    /** Candidatos so da empresa do lancamento: ignora titulos de OUTRA conta Inter; titulos sem conta valem so para a conta padrao. */
+    public static function escopoConta(LancamentoBancario $r): \Closure
+    {
+        $outras = \App\Models\ConfiguracaoInter::where('ativo', true)
+            ->where('conta_bancaria_id', '!=', (int) $r->conta_bancaria_id)
+            ->pluck('conta_bancaria_id')->filter()->values()->all();
+        $ehPadrao = (int) $r->conta_bancaria_id === (int) \App\Models\ConfiguracaoInter::atual()->conta_bancaria_id;
+
+        return function ($w) use ($outras, $ehPadrao, $r) {
+            if (! $ehPadrao) {
+                $w->where('conta_bancaria_id', $r->conta_bancaria_id);
+                return;
+            }
+            $w->where(function ($x) use ($outras) {
+                $x->whereNotNull('conta_bancaria_id');
+                if ($outras) {
+                    $x->whereNotIn('conta_bancaria_id', $outras);
+                }
+            });
+            if ($ehPadrao) {
+                $w->orWhereNull('conta_bancaria_id');
+            }
+        };
+    }
+
     public static function getPages(): array
     {
         return ['index' => ListLancamentosBancarios::route('/')];
