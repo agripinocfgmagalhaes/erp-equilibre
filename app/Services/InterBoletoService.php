@@ -72,7 +72,7 @@ class InterBoletoService
         });
     }
 
-    public function emitir(ContaReceber $conta): array
+    public function emitir(ContaReceber $conta, bool $reemissao = false): array
     {
         $this->ajustar($conta);
         if ($conta->inter_codigo_solicitacao) {
@@ -81,7 +81,7 @@ class InterBoletoService
 
         $cliente = $conta->cliente;
         $payload = [
-            'seuNumero' => (string) $conta->id,
+            'seuNumero' => $reemissao ? substr($conta->id . 'R' . substr((string) time(), -5), 0, 15) : (string) $conta->id,
             'valorNominal' => (float) $conta->valor,
             'dataVencimento' => $conta->data_vencimento->format('Y-m-d'),
             'numDiasAgenda' => 30,
@@ -251,7 +251,7 @@ class InterBoletoService
             'inter_codigo_solicitacao' => null, 'inter_situacao' => null, 'inter_emitido_em' => null,
             'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_conta_id' => null,
         ]);
-        $res = $this->emitir($conta->fresh());
+        $res = $this->emitir($conta->fresh(), true);
         if ($antigo && $conta->fresh()->inter_codigo_solicitacao === $antigo) {
             throw new Exception('Inter retornou o boleto antigo; verifique no app do Inter.');
         }
