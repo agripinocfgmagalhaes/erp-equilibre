@@ -47,3 +47,5 @@ Route::get('/download/unidades-template', function () {
     }, 'unidades_template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
 })->middleware('throttle:template');
 
+// Sync Pull de Entradas para Google Sheets
+Route::get('/planilha/entradas', [\App\Http\Controllers\PlanilhaSyncController::class, 'entradas']);
