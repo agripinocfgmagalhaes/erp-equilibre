@@ -232,4 +232,119 @@ class ContratoFinanceiroService
             ];
         });
     }
+
+    public function gerarRecebiveis(\App\Models\ContratoVenda $contrato, array $opcoes = []): int
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($contrato, $opcoes) {
+            $projetoId = $contrato->unidade?->projeto_id;
+            $planoContaId = $opcoes['plano_conta_id']
+                ?? \App\Models\PlanoConta::where('tipo', 'receita')
+                    ->where('ativo', true)
+                    ->where('nome', 'like', '%Venda%')
+                    ->value('id')
+                ?? \App\Models\PlanoConta::where('tipo', 'receita')->where('ativo', true)->value('id');
+
+            $gerados = 0;
+
+            // 1. Sinal
+            $sinalValor = array_key_exists('sinal_valor', $opcoes) ? (float) $opcoes['sinal_valor'] : (float) $contrato->valor_sinal;
+            if ($sinalValor > 0) {
+                $vencSinal = ! empty($opcoes['sinal_vencimento'])
+                    ? $opcoes['sinal_vencimento']
+                    : ($contrato->data_contrato ?? now()->toDateString());
+
+                \App\Models\ContaReceber::create([
+                    'descricao' => 'Sinal - ' . $contrato->numero,
+                    'contrato_venda_id' => $contrato->id,
+                    'cliente_id' => $contrato->cliente_id,
+                    'projeto_id' => $projetoId,
+                    'plano_conta_id' => $planoContaId,
+                    'valor' => $sinalValor,
+                    'valor_recebido' => 0,
+                    'data_vencimento' => $vencSinal,
+                    'status' => 'aberto',
+                ]);
+                $gerados++;
+            }
+
+            // 2. Parcelas Diretas
+            $qtd = array_key_exists('parcelas_quantidade', $opcoes) ? (int) $opcoes['parcelas_quantidade'] : (int) $contrato->qtd_parcelas;
+            $valorTotalParc = array_key_exists('parcelas_valor_total', $opcoes) ? (float) $opcoes['parcelas_valor_total'] : (float) $contrato->valor_parcelamento;
+
+            if ($valorTotalParc > 0 && $qtd > 0) {
+                $taxa = (float) ($contrato->taxa_juros ?: 1.2);
+                $usarValorContrato = ! array_key_exists('parcelas_valor_total', $opcoes) && (float) $contrato->valor_parcela > 0;
+                $valorParcela = $usarValorContrato
+                    ? (float) $contrato->valor_parcela
+                    : $this->calcularPMT($valorTotalParc, $taxa, $qtd);
+
+                $primeiroVenc = ! empty($opcoes['parcelas_primeiro_venc'])
+                    ? \Carbon\Carbon::parse($opcoes['parcelas_primeiro_venc'])
+                    : ($contrato->data_primeira_parcela ? \Carbon\Carbon::parse($contrato->data_primeira_parcela) : now()->addMonth());
+
+                for ($i = 1; $i <= $qtd; $i++) {
+                    \App\Models\ContaReceber::create([
+                        'descricao' => "Parcela {$i}/{$qtd} - {$contrato->numero}",
+                        'contrato_venda_id' => $contrato->id,
+                        'cliente_id' => $contrato->cliente_id,
+                        'projeto_id' => $projetoId,
+                        'plano_conta_id' => $planoContaId,
+                        'valor' => $valorParcela,
+                        'valor_recebido' => 0,
+                        'data_vencimento' => $primeiroVenc->copy()->addMonthsNoOverflow($i - 1)->toDateString(),
+                        'status' => 'aberto',
+                    ]);
+                    $gerados++;
+                }
+            }
+
+            // 3. Balões (Reforços)
+            foreach ($contrato->baloes()->orderBy('ordem')->get() as $balao) {
+                \App\Models\ContaReceber::create([
+                    'descricao' => "{$balao->descricao} {$balao->ordem} - {$contrato->numero}",
+                    'contrato_venda_id' => $contrato->id,
+                    'cliente_id' => $contrato->cliente_id,
+                    'projeto_id' => $projetoId,
+                    'plano_conta_id' => $planoContaId,
+                    'valor' => $balao->valor,
+                    'valor_recebido' => 0,
+                    'data_vencimento' => $balao->data_vencimento,
+                    'status' => 'aberto',
+                ]);
+                $gerados++;
+            }
+
+            // 4. Repasse Bancário (FGTS + Subsídio + Financiamento)
+            $valorRepasse = array_key_exists('repasse_valor', $opcoes)
+                ? (float) $opcoes['repasse_valor']
+                : round((float) $contrato->valor_financiamento + (float) $contrato->valor_fgts + (float) $contrato->valor_subsidio, 2);
+
+            $jaTemRepasse = \App\Models\ContaReceber::where('contrato_venda_id', $contrato->id)
+                ->where('status', '!=', 'cancelado')
+                ->where(fn ($q) => $q->where('descricao', 'like', '%Financiamento%')->orWhere('descricao', 'like', '%Repasse%'))
+                ->exists();
+
+            if ($valorRepasse > 0 && ! $jaTemRepasse) {
+                $dataEntregaRef = $contrato->data_entrega_prevista;
+                $vencRepasse = ! empty($opcoes['repasse_vencimento'])
+                    ? $opcoes['repasse_vencimento']
+                    : (($dataEntregaRef && $dataEntregaRef->isFuture()) ? $dataEntregaRef->toDateString() : now()->addMonths(6)->toDateString());
+
+                \App\Models\ContaReceber::create([
+                    'descricao' => 'Repasse Bancário - ' . $contrato->numero,
+                    'contrato_venda_id' => $contrato->id,
+                    'cliente_id' => $contrato->cliente_id,
+                    'projeto_id' => $projetoId,
+                    'plano_conta_id' => $planoContaId,
+                    'valor' => $valorRepasse,
+                    'valor_recebido' => 0,
+                    'data_vencimento' => $vencRepasse,
+                    'status' => 'aberto',
+                ]);
+                $gerados++;
+            }
+
+            return $gerados;
+        });
+    }
 }

@@ -151,7 +151,7 @@ class ContratoVendaResource extends Resource
                     \Filament\Notifications\Notification::make()->title($abertas->count() . ' parcela(s) atualizada(s)')->success()->send();
                 }),
             Action::make('gerarCR')->label('Gerar CR')->icon('heroicon-o-banknotes')->color('warning')
-                ->visible(fn (ContratoVenda $record) => $record->status === 'ativo' && ! ContaReceber::where('contrato_venda_id', $record->id)->exists())
+                ->visible(fn (ContratoVenda $record) => $record->status === 'ativo' && ! ContaReceber::where('contrato_venda_id', $record->id)->where('status', '!=', 'cancelado')->exists())
                 ->fillForm(fn (ContratoVenda $record) => ['sinal_valor' => $record->valor_sinal, 'parcelas_valor_total' => $record->valor_parcelamento, 'parcelas_quantidade' => $record->qtd_parcelas ?: 1, 'parcelas_primeiro_venc' => $record->data_primeira_parcela ?? now()->addMonth(), 'repasse_valor' => $record->valor_repasse])
                 ->schema([
                     Section::make('Sinal')->schema([
@@ -177,30 +177,7 @@ class ContratoVendaResource extends Resource
                     Select::make('plano_conta_id')->label('Plano de Conta (Receita)')->options(PlanoConta::where('tipo', 'receita')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable(),
                 ])
                 ->action(function (ContratoVenda $record, array $data) {
-                    $planoConta = $data['plano_conta_id'] ?? null;
-                    $projeto = $record->unidade->projeto_id ?? null;
-                    if ((float)$data['sinal_valor'] > 0) {
-                        $vencSinal = $data['sinal_vencimento'] ?: ($record->data_contrato ?? now()->toDateString());
-                        ContaReceber::create(['descricao' => 'Sinal - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $data['sinal_valor'], 'data_vencimento' => $vencSinal, 'status' => 'aberto']);
-                    }
-                    $qtd = (int)$data['parcelas_quantidade']; $valorTotal = (float)$data['parcelas_valor_total'];
-                    if ($valorTotal > 0 && $qtd > 0) {
-                        $taxa = (float)($record->taxa_juros ?: 1.2);
-                        $valorParcela = static::calcularPMT($valorTotal, $taxa, $qtd);
-                        $dataVenc = Carbon::parse($data['parcelas_primeiro_venc']);
-                        for ($i = 1; $i <= $qtd; $i++) ContaReceber::create(['descricao' => 'Parcela '.$i.'/'.$qtd.' - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $valorParcela, 'data_vencimento' => $dataVenc->copy()->addMonths($i - 1), 'status' => 'aberto']);
-                    }
-                    foreach ($record->baloes()->orderBy('ordem')->get() as $balao) {
-                        ContaReceber::create(['descricao' => $balao->descricao.' '.$balao->ordem.' - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $balao->valor, 'data_vencimento' => $balao->data_vencimento, 'status' => 'aberto']);
-                    }
-                    $jaTemRepasse = ContaReceber::where('contrato_venda_id', $record->id)
-                        ->where('status', '!=', 'cancelado')
-                        ->where(fn ($q) => $q->where('descricao', 'like', '%Financiamento%')->orWhere('descricao', 'like', '%Repasse%'))
-                        ->exists();
-                    if ((float)$data['repasse_valor'] > 0 && ! $jaTemRepasse) {
-                        $vencRepasse = $data['repasse_vencimento'] ?: (($record->data_entrega_prevista && $record->data_entrega_prevista->isFuture()) ? $record->data_entrega_prevista : now()->addMonths(6));
-                        ContaReceber::create(['descricao' => 'Repasse Bancário - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $data['repasse_valor'], 'data_vencimento' => $vencRepasse, 'status' => 'aberto']);
-                    }
+                    app(\App\Services\Financeiro\ContratoFinanceiroService::class)->gerarRecebiveis($record, $data);
                 })->successNotificationTitle('Recebimentos gerados com sucesso'),
                         Action::make('reparcelar')->label('Reparcelar')->icon('heroicon-o-arrow-path-rounded-square')->color('info')
                 ->visible(fn (ContratoVenda $record) => $record->status === 'ativo' && ContaReceber::where('contrato_venda_id', $record->id)->whereIn('status', ['aberto', 'vencido', 'parcial'])->exists())
