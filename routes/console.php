@@ -12,3 +12,7 @@ Schedule::command('financeiro:importar-extrato')->hourly()->withoutOverlapping()
 Schedule::command('financeiro:atualizar-vencidos')->hourly()->withoutOverlapping();
 Schedule::command('boletos:varrer-inter')->everyTwoHours()->withoutOverlapping();
 Schedule::command('financeiro:conferir-saldos')->twiceDailyAt(8, 19, 25)->withoutOverlapping();
+
+\Illuminate\Support\Facades\Schedule::command('queue:work --stop-when-empty --max-time=50')
+    ->everyMinute()
+    ->withoutOverlapping();
