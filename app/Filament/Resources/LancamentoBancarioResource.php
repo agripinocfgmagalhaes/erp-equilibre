@@ -64,7 +64,48 @@ class LancamentoBancarioResource extends Resource
         return $table->modifyQueryUsing(fn (Builder $query) => $query->with('contaBancaria')->whereIn('origem', ['extrato_inter', 'manual', 'transferencia']))
             ->columns([
                 TextColumn::make('contaBancaria.nome')->label('Conta')->sortable(),
-                TextColumn::make('descricao')->sortable()->label('Descrição')->searchable()->limit(50),
+                TextColumn::make('descricao')->sortable()->label('Descrição')->limit(65)
+                    ->searchable(query: function (\Illuminate\Database\Eloquent\Builder $query, string $search): \Illuminate\Database\Eloquent\Builder {
+                        $termo = trim($search);
+                        $valorNum = str_replace(['.', ','], ['', '.'], preg_replace('/[^\d.,]/', '', $termo));
+
+                        return $query->where(function (\Illuminate\Database\Eloquent\Builder $q) use ($termo, $valorNum) {
+                            $q->where('lancamentos_bancarios.descricao', 'like', "%{$termo}%")
+                              ->orWhereExists(function ($sub) use ($termo) {
+                                  $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                                      ->from('contas_receber')
+                                      ->leftJoin('clientes', 'clientes.id', '=', 'contas_receber.cliente_id')
+                                      ->whereColumn('contas_receber.id', 'lancamentos_bancarios.origem_id')
+                                      ->where('lancamentos_bancarios.tipo', 'entrada')
+                                      ->where(function ($w) use ($termo) {
+                                          $w->where('clientes.nome', 'like', "%{$termo}%")
+                                            ->orWhere('clientes.cpf', 'like', "%{$termo}%")
+                                            ->orWhere('clientes.conjuge_nome', 'like', "%{$termo}%")
+                                            ->orWhere('contas_receber.descricao', 'like', "%{$termo}%")
+                                            ->orWhere('contas_receber.inter_nosso_numero', 'like', "%{$termo}%");
+                                      });
+                              });
+
+                            if ($valorNum !== '' && is_numeric($valorNum)) {
+                                $q->orWhere('lancamentos_bancarios.valor', (float) $valorNum);
+                            }
+                        });
+                    })
+                    ->formatStateUsing(function ($state, $record) {
+                        if ($record->tipo === 'entrada' && str_starts_with(trim((string) $state), 'RECEBIMENTO TITULO')) {
+                            $nome = null;
+                            if ($record->conciliado && $record->origem_id) {
+                                $nome = \App\Models\ContaReceber::find($record->origem_id)?->cliente?->nome;
+                            }
+                            if (! $nome) {
+                                $nome = $record->identificarContaReceberPorBoleto()?->cliente?->nome;
+                            }
+                            if ($nome) {
+                                return "{$nome} - {$state}";
+                            }
+                        }
+                        return $state;
+                    }),
                 TextColumn::make('contato')->label('Cliente/Fornecedor')->state(fn ($record) => $record->contato)->limit(30),
                 TextColumn::make('titulo_descricao')->label('Descrição do título')->state(fn ($record) => $record->titulo_descricao)->limit(40),
                 TextColumn::make('tipo')->sortable()->label('Tipo')->badge()
@@ -122,9 +163,28 @@ class LancamentoBancarioResource extends Resource
                                 ->first();
                             if ($candidato) $destino = 'vincular_cr';
                         }
+                        if (! $candidato && $record->tipo === 'entrada') {
+                            $porBoleto = $record->identificarContaReceberPorBoleto();
+                            if ($porBoleto && ! in_array($porBoleto->status, ['recebido', 'cancelado'], true) && ! \App\Models\LancamentoBancario::tituloCoberto('entrada', $porBoleto, $record->id)) {
+                                $candidato = $porBoleto;
+                                $destino = 'vincular_cr';
+                            } elseif ($cliId = $record->sugerirClienteId()) {
+                                $abertosCli = \App\Models\ContaReceber::where('cliente_id', $cliId)
+                                    ->whereNotIn('status', ['recebido', 'cancelado'])
+                                    ->orderBy('data_vencimento')->get();
+                                $porCliente = $abertosCli->first(fn ($c) => abs(round((float) $c->valor - (float) $c->valor_recebido, 2) - round((float) $record->valor, 2)) <= 0.05)
+                                    ?? $abertosCli->first(fn ($c) => abs($c->valorAtualizadoParaData($record->data) - round((float) $record->valor, 2)) <= 0.05);
+                                if ($porCliente && ! \App\Models\LancamentoBancario::tituloCoberto('entrada', $porCliente, $record->id)) {
+                                    $candidato = $porCliente;
+                                    $destino = 'vincular_cr';
+                                }
+                            }
+                        }
                         return [
                             'destino' => $destino,
                             'titulo_id' => $candidato?->id,
+                            'cliente_id' => $record->tipo === 'entrada' ? $record->sugerirClienteId() : null,
+                            'contato_key' => $record->tipo === 'saida' ? $record->sugerirContatoKey() : null,
                         ];
                     })
                     ->schema(function (LancamentoBancario $record) {
@@ -230,12 +290,20 @@ class LancamentoBancarioResource extends Resource
                             if ($conta && ! in_array($conta->status, ['pago', 'cancelado'], true)) {
                                 $conta->darBaixa($record->valor, $record->data->toDateString());
                             }
-                            $conta?->update(['conciliado_bancariamente' => true]);
+                            $updatesCr = ['conciliado_bancariamente' => true];
+                            if ($conta && empty($conta->inter_nosso_numero) && preg_match('/RECEBIMENTO\\s+TITULO.*?(\\d+)\\s*$/i', (string) $record->descricao, $mNosso)) {
+                                $updatesCr['inter_nosso_numero'] = ltrim($mNosso[1], '0');
+                            }
+                            $conta?->update($updatesCr);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'vincular_cr') {
                             $conta = \App\Models\ContaReceber::find($data['titulo_id']);
                             if (! $conta) throw new \InvalidArgumentException('Selecione um título para vincular.');
                             if (\App\Models\LancamentoBancario::tituloCoberto('entrada', $conta, $record->id)) throw new \InvalidArgumentException('Este título já está totalmente coberto por outro lançamento do extrato. Se o banco recebeu em duplicidade, trate como pagamento em duplicidade (devolução/crédito) em vez de conciliar de novo.');
+                            $saldoAtualConta = round((float) $conta->valor - (float) $conta->valor_recebido, 2);
+                            if ($conta->status === 'recebido' && $saldoAtualConta > 0.01) {
+                                $conta->update(['status' => 'parcial']);
+                            }
                             if ($conta && ! in_array($conta->status, ['recebido', 'cancelado'], true)) {
                                 $ids = ! empty($data['quitar_outros'])
                                     ? array_values(array_unique(array_merge([$conta->id], array_map('intval', $data['titulos_extra'] ?? []))))
@@ -259,7 +327,11 @@ class LancamentoBancarioResource extends Resource
                                     }
                                 });
                             }
-                            $conta?->update(['conciliado_bancariamente' => true]);
+                            $updatesCr = ['conciliado_bancariamente' => true];
+                            if ($conta && empty($conta->inter_nosso_numero) && preg_match('/RECEBIMENTO\\s+TITULO.*?(\\d+)\\s*$/i', (string) $record->descricao, $mNosso)) {
+                                $updatesCr['inter_nosso_numero'] = ltrim($mNosso[1], '0');
+                            }
+                            $conta?->update($updatesCr);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'gerar_cp') {
                             [$contatoTipo, $contatoId] = str_contains($data['contato_key'] ?? '', '|') ? explode('|', $data['contato_key'], 2) : [null, null];

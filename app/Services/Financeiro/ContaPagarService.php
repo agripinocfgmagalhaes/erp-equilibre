@@ -4,7 +4,6 @@ namespace App\Services\Financeiro;
 
 use App\Models\ContaBancaria;
 use App\Models\ContaPagar;
-use App\Models\LancamentoBancario;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -18,10 +17,6 @@ class ContaPagarService
 
         if ($valorPago <= 0) {
             throw new InvalidArgumentException('Valor pago deve ser maior que zero.');
-        }
-
-        if ($valorPago > (float) $conta->valor) {
-            throw new InvalidArgumentException('Valor pago não pode exceder o valor do título.');
         }
 
         $contaBancariaId = $contaBancariaId ?? $conta->conta_bancaria_id;

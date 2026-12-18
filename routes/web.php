@@ -7,7 +7,7 @@ Route::get('/', function () {
 });
 Route::get('/boletos/{contaReceber}/pdf', [\App\Http\Controllers\BoletoController::class, 'pdf'])->name('boleto.pdf')->middleware(['auth', 'throttle:portal']);
 Route::get('/boletos/publico/{codigoSolicitacao}/pdf', [\App\Http\Controllers\BoletoController::class, 'pdfPublico'])->name('boleto.pdf.publico')->middleware('throttle:portal');
-Route::post('/webhooks/inter/cobranca', [\App\Http\Controllers\InterWebhookController::class, 'receber'])->name('webhook.inter.cobranca');
+Route::post('/webhooks/inter/cobranca/{token?}', [\App\Http\Controllers\InterWebhookController::class, 'receber'])->name('webhook.inter.cobranca')->middleware('throttle:60,1');
 Route::get('/meus-boletos', [\App\Http\Controllers\ClientePortalController::class, 'boletos'])->name('portal.boletos')->middleware('throttle:portal');
 
 // Download do template CSV de clientes (via PHP, evita 403 de arquivo estático)

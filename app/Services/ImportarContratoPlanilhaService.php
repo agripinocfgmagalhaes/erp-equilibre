@@ -1,11 +1,14 @@
 <?php
+
 namespace App\Services;
 
 use App\Models\Balao;
 use App\Models\Cliente;
-use App\Models\Corretor;
+use App\Models\ContaReceber;
 use App\Models\ContratoVenda;
+use App\Models\Corretor;
 use App\Models\Imobiliaria;
+use App\Models\PlanoConta;
 use App\Models\Projeto;
 use App\Models\Unidade;
 use Carbon\Carbon;
@@ -60,6 +63,110 @@ class ImportarContratoPlanilhaService
         return $mapa[$v] ?? null;
     }
 
+    private function calcularPMT(float $pv, float $taxa, int $n): float
+    {
+        if ($pv <= 0 || $n <= 0) return 0.0;
+        if ($taxa <= 0) return round($pv / $n, 2);
+        $i = $taxa / 100;
+        return round($pv * $i / (1 - pow(1 + $i, -$n)), 2);
+    }
+
+    public function gerarRecebiveisContrato(ContratoVenda $contrato): int
+    {
+        $projetoId = $contrato->unidade?->projeto_id;
+        $planoContaId = PlanoConta::where('tipo', 'receita')
+            ->where('ativo', true)
+            ->where('nome', 'like', '%Venda%')
+            ->value('id')
+            ?? PlanoConta::where('tipo', 'receita')->where('ativo', true)->value('id');
+
+        $gerados = 0;
+
+        // 1. Sinal
+        if ((float) $contrato->valor_sinal > 0) {
+            ContaReceber::create([
+                'descricao' => 'Sinal - ' . $contrato->numero,
+                'contrato_venda_id' => $contrato->id,
+                'cliente_id' => $contrato->cliente_id,
+                'projeto_id' => $projetoId,
+                'plano_conta_id' => $planoContaId,
+                'valor' => $contrato->valor_sinal,
+                'valor_recebido' => 0,
+                'data_vencimento' => $contrato->data_contrato ?? now()->toDateString(),
+                'status' => 'aberto',
+            ]);
+            $gerados++;
+        }
+
+        // 2. Parcelas Diretas
+        $qtd = (int) $contrato->qtd_parcelas;
+        $valorTotalParc = (float) $contrato->valor_parcelamento;
+        if ($valorTotalParc > 0 && $qtd > 0) {
+            $taxa = (float) ($contrato->taxa_juros ?: 1.2);
+            $valorParcela = (float) $contrato->valor_parcela > 0
+                ? (float) $contrato->valor_parcela
+                : $this->calcularPMT($valorTotalParc, $taxa, $qtd);
+            $dataVenc = $contrato->data_primeira_parcela
+                ? Carbon::parse($contrato->data_primeira_parcela)
+                : now()->addMonth();
+
+            for ($i = 1; $i <= $qtd; $i++) {
+                ContaReceber::create([
+                    'descricao' => "Parcela {$i}/{$qtd} - {$contrato->numero}",
+                    'contrato_venda_id' => $contrato->id,
+                    'cliente_id' => $contrato->cliente_id,
+                    'projeto_id' => $projetoId,
+                    'plano_conta_id' => $planoContaId,
+                    'valor' => $valorParcela,
+                    'valor_recebido' => 0,
+                    'data_vencimento' => $dataVenc->copy()->addMonthsNoOverflow($i - 1)->toDateString(),
+                    'status' => 'aberto',
+                ]);
+                $gerados++;
+            }
+        }
+
+        // 3. Balões (Reforços)
+        foreach ($contrato->baloes()->orderBy('ordem')->get() as $balao) {
+            ContaReceber::create([
+                'descricao' => "{$balao->descricao} {$balao->ordem} - {$contrato->numero}",
+                'contrato_venda_id' => $contrato->id,
+                'cliente_id' => $contrato->cliente_id,
+                'projeto_id' => $projetoId,
+                'plano_conta_id' => $planoContaId,
+                'valor' => $balao->valor,
+                'valor_recebido' => 0,
+                'data_vencimento' => $balao->data_vencimento,
+                'status' => 'aberto',
+            ]);
+            $gerados++;
+        }
+
+        // 4. Repasse Bancário (FGTS + Subsídio + Financiamento)
+        $valorRepasse = round((float) $contrato->valor_financiamento + (float) $contrato->valor_fgts + (float) $contrato->valor_subsidio, 2);
+        if ($valorRepasse > 0) {
+            $dataEntregaRef = $contrato->data_entrega_prevista;
+            $vencRepasse = ($dataEntregaRef && $dataEntregaRef->isFuture())
+                ? $dataEntregaRef->toDateString()
+                : now()->addMonths(6)->toDateString();
+
+            ContaReceber::create([
+                'descricao' => 'Repasse Bancário - ' . $contrato->numero,
+                'contrato_venda_id' => $contrato->id,
+                'cliente_id' => $contrato->cliente_id,
+                'projeto_id' => $projetoId,
+                'plano_conta_id' => $planoContaId,
+                'valor' => $valorRepasse,
+                'valor_recebido' => 0,
+                'data_vencimento' => $vencRepasse,
+                'status' => 'aberto',
+            ]);
+            $gerados++;
+        }
+
+        return $gerados;
+    }
+
     public function importar(string $linha): ContratoVenda
     {
         // campos entre aspas com TAB/quebra dentro (e-mail, qualificação) deslocariam as colunas
@@ -72,7 +179,6 @@ class ImportarContratoPlanilhaService
         $get = fn (string $chave) => trim($campos[self::COL[$chave]] ?? '');
 
         return DB::transaction(function () use ($get) {
-            // Empreendimento / Unidade
             $nomeEmpreendimento = $get('empreendimento');
             $identificacaoUnidade = $get('unidade');
 
@@ -114,7 +220,7 @@ class ImportarContratoPlanilhaService
                 $cliente = Cliente::create($dadosCliente);
             }
 
-            // Corretor / Imobiliaria (campo vem como "Nome do Corretor/ Nome da Imobiliaria")
+            // Corretor / Imobiliaria
             $corretor = null;
             $dadosCorretor = $get('corretor');
             if ($dadosCorretor !== '') {
@@ -174,7 +280,7 @@ class ImportarContratoPlanilhaService
                 'observacoes' => $observacoes ?: null,
             ]);
 
-            // Balões (até 3): valor + vencimento; ignora os vazios/zerados
+            // Balões (até 3)
             foreach ([1, 2, 3] as $n) {
                 $brutoBalao = $get("balao{$n}");
                 $valorBalao = $this->money($brutoBalao);
@@ -196,6 +302,9 @@ class ImportarContratoPlanilhaService
                     'data_vencimento' => $vencBalao,
                 ]);
             }
+
+            // Gera todo o Contas a Receber do contrato automaticamente
+            $this->gerarRecebiveisContrato($contrato);
 
             return $contrato;
         });

@@ -128,7 +128,8 @@ class ContratoVendaResource extends Resource
         ->contentGrid(fn () => $livewire->isListLayout() ? null : ['md' => 2, 'lg' => 3])
         ->filters([SelectFilter::make('status')->options(['ativo' => 'Ativo', 'distratado' => 'Distratado', 'cancelado' => 'Cancelado'])])
         ->recordActions([
-            Action::make('alterarVencimentos')->label('Alterar Vencimentos')->icon('heroicon-o-calendar')->color('gray')
+            \Filament\Actions\ActionGroup::make([
+                Action::make('alterarVencimentos')->label('Alterar Vencimentos')->icon('heroicon-o-calendar')->color('gray')
                 ->visible(fn (ContratoVenda $record) => \App\Models\ContaReceber::where('contrato_venda_id', $record->id)->where('status', 'aberto')->exists())
                 ->schema(function (ContratoVenda $record) {
                     return [
@@ -178,7 +179,10 @@ class ContratoVendaResource extends Resource
                 ->action(function (ContratoVenda $record, array $data) {
                     $planoConta = $data['plano_conta_id'] ?? null;
                     $projeto = $record->unidade->projeto_id ?? null;
-                    if ((float)$data['sinal_valor'] > 0) ContaReceber::create(['descricao' => 'Sinal - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $data['sinal_valor'], 'data_vencimento' => $data['sinal_vencimento'], 'status' => 'aberto']);
+                    if ((float)$data['sinal_valor'] > 0) {
+                        $vencSinal = $data['sinal_vencimento'] ?: ($record->data_contrato ?? now()->toDateString());
+                        ContaReceber::create(['descricao' => 'Sinal - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $data['sinal_valor'], 'data_vencimento' => $vencSinal, 'status' => 'aberto']);
+                    }
                     $qtd = (int)$data['parcelas_quantidade']; $valorTotal = (float)$data['parcelas_valor_total'];
                     if ($valorTotal > 0 && $qtd > 0) {
                         $taxa = (float)($record->taxa_juros ?: 1.2);
@@ -189,10 +193,181 @@ class ContratoVendaResource extends Resource
                     foreach ($record->baloes()->orderBy('ordem')->get() as $balao) {
                         ContaReceber::create(['descricao' => $balao->descricao.' '.$balao->ordem.' - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $balao->valor, 'data_vencimento' => $balao->data_vencimento, 'status' => 'aberto']);
                     }
-                    if ((float)$data['repasse_valor'] > 0) ContaReceber::create(['descricao' => 'Repasse Bancário - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $data['repasse_valor'], 'data_vencimento' => $data['repasse_vencimento'], 'status' => 'aberto']);
+                    $jaTemRepasse = ContaReceber::where('contrato_venda_id', $record->id)
+                        ->where('status', '!=', 'cancelado')
+                        ->where(fn ($q) => $q->where('descricao', 'like', '%Financiamento%')->orWhere('descricao', 'like', '%Repasse%'))
+                        ->exists();
+                    if ((float)$data['repasse_valor'] > 0 && ! $jaTemRepasse) {
+                        $vencRepasse = $data['repasse_vencimento'] ?: (($record->data_entrega_prevista && $record->data_entrega_prevista->isFuture()) ? $record->data_entrega_prevista : now()->addMonths(6));
+                        ContaReceber::create(['descricao' => 'Repasse Bancário - '.$record->numero, 'contrato_venda_id' => $record->id, 'cliente_id' => $record->cliente_id, 'projeto_id' => $projeto, 'plano_conta_id' => $planoConta, 'valor' => $data['repasse_valor'], 'data_vencimento' => $vencRepasse, 'status' => 'aberto']);
+                    }
                 })->successNotificationTitle('Recebimentos gerados com sucesso'),
+                        Action::make('reparcelar')->label('Reparcelar')->icon('heroicon-o-arrow-path-rounded-square')->color('info')
+                ->visible(fn (ContratoVenda $record) => $record->status === 'ativo' && ContaReceber::where('contrato_venda_id', $record->id)->whereIn('status', ['aberto', 'vencido', 'parcial'])->exists())
+                ->modalHeading(fn (ContratoVenda $record) => "Reparcelar / Renegociar — {$record->numero}")
+                ->modalDescription('Os títulos selecionados (e seus boletos no Inter) serão cancelados e substituídos pelo novo plano abaixo.')
+                ->modalWidth('3xl')
+                ->fillForm(function (ContratoVenda $record) {
+                    $abertos = ContaReceber::where('contrato_venda_id', $record->id)
+                        ->whereIn('status', ['aberto', 'vencido', 'parcial'])
+                        ->orderBy('data_vencimento')
+                        ->pluck('id')
+                        ->all();
+                    return [
+                        'titulos_ids' => $abertos,
+                        'incluir_encargos' => true,
+                        'valor_entrada' => 0,
+                        'data_entrada' => now()->toDateString(),
+                        'qtd_parcelas' => max(1, count($abertos)),
+                        'taxa_juros' => (float) ($record->taxa_juros ?: 1.200),
+                        'primeiro_vencimento' => now()->addMonth()->toDateString(),
+                    ];
+                })
+                ->schema(function (ContratoVenda $record) {
+                    $opcoes = ContaReceber::where('contrato_venda_id', $record->id)
+                        ->whereIn('status', ['aberto', 'vencido', 'parcial'])
+                        ->orderBy('data_vencimento')
+                        ->get()
+                        ->mapWithKeys(function ($c) {
+                            $saldo = round((float) $c->valor - (float) $c->valor_recebido, 2);
+                            $atual = $c->valorAtualizadoParaData(now());
+                            $extra = $atual > $saldo ? ' (c/ encargos: R$ ' . number_format($atual, 2, ',', '.') . ')' : '';
+                            return [$c->id => "{$c->descricao} | Venc: {$c->data_vencimento->format('d/m/Y')} | Saldo: R$ " . number_format($saldo, 2, ',', '.') . $extra];
+                        })->all();
+
+                    return [
+                        \Filament\Forms\Components\CheckboxList::make('titulos_ids')
+                            ->label('Títulos a renegociar')
+                            ->options($opcoes)
+                            ->required()
+                            ->live()
+                            ->columns(1),
+                        \Filament\Forms\Components\Toggle::make('incluir_encargos')
+                            ->label('Incluir multa (2%) e juros (1% a.m.) das parcelas vencidas no saldo renegociado')
+                            ->default(true)
+                            ->live(),
+                        \Filament\Forms\Components\Placeholder::make('resumo_reparcelamento')
+                            ->label('Simulação do Acordo')
+                            ->content(function (\Filament\Schemas\Components\Utilities\Get $get) use ($record) {
+                                $ids = $get('titulos_ids') ?? [];
+                                if (empty($ids)) return 'Selecione ao menos um título acima.';
+                                $titulos = ContaReceber::where('contrato_venda_id', $record->id)->whereIn('id', $ids)->get();
+                                $base = 0.0; $atual = 0.0;
+                                foreach ($titulos as $t) {
+                                    $base += round((float) $t->valor - (float) $t->valor_recebido, 2);
+                                    $atual += $t->valorAtualizadoParaData(now());
+                                }
+                                $negociado = ($get('incluir_encargos') ?? true) ? $atual : $base;
+                                $entrada = (float) ($get('valor_entrada') ?? 0);
+                                $parcelar = max(0, round($negociado - $entrada, 2));
+                                $qtd = max(1, (int) ($get('qtd_parcelas') ?? 1));
+                                $taxa = (float) ($get('taxa_juros') ?? 0);
+                                $pmt = app(\App\Services\Financeiro\ContratoFinanceiroService::class)->calcularPMT($parcelar, $taxa, $qtd);
+                                $f = fn ($v) => 'R$ ' . number_format($v, 2, ',', '.');
+                                return "Saldo original: {$f($base)} | C/ encargos: {$f($atual)} | Total do acordo: {$f($negociado)} → Entrada {$f($entrada)} + {$qtd}x de {$f($pmt)}";
+                            }),
+                        Section::make('Condições do Novo Parcelamento')->schema([
+                            TextInput::make('valor_entrada')->label('Entrada / Ato do Acordo')->numeric()->prefix('R$')->step(0.01)->default(0)->live(onBlur: true),
+                            DatePicker::make('data_entrada')->label('Vencimento da Entrada')->displayFormat('d/m/Y')->default(now()),
+                            TextInput::make('qtd_parcelas')->label('Nº de Novas Parcelas')->numeric()->minValue(1)->maxValue(360)->default(1)->required()->live(onBlur: true),
+                            TextInput::make('taxa_juros')->label('Taxa de Juros (% a.m.)')->numeric()->suffix('% a.m.')->step(0.001)->default(1.200)->live(onBlur: true),
+                            DatePicker::make('primeiro_vencimento')->label('1º Vencimento')->displayFormat('d/m/Y')->default(now()->addMonth())->required(),
+                            Select::make('plano_conta_id')->label('Plano de Conta (Receita)')->options(PlanoConta::where('tipo', 'receita')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable(),
+                        ])->columns(2),
+                    ];
+                })
+                ->action(function (ContratoVenda $record, array $data) {
+                    try {
+                        $res = app(\App\Services\Financeiro\ContratoFinanceiroService::class)->reparcelar(
+                            $record,
+                            $data['titulos_ids'] ?? [],
+                            (bool) ($data['incluir_encargos'] ?? true),
+                            (float) ($data['valor_entrada'] ?? 0),
+                            $data['data_entrada'] ?? null,
+                            (int) ($data['qtd_parcelas'] ?? 1),
+                            (float) ($data['taxa_juros'] ?? 0),
+                            $data['primeiro_vencimento'],
+                            $data['plano_conta_id'] ?? null
+                        );
+                        \Filament\Notifications\Notification::make()
+                            ->title('Contrato reparcelado com sucesso')
+                            ->body("{$res['cancelados']} título(s) cancelado(s) e {$res['gerados']} novo(s) título(s) gerado(s).")
+                            ->success()->send();
+                    } catch (\Throwable $e) {
+                        \Filament\Notifications\Notification::make()->title('Falha ao reparcelar')->body($e->getMessage())->danger()->send();
+                    }
+                }),
+            Action::make('distratar')->label('Distratar')->icon('heroicon-o-x-circle')->color('danger')
+                ->visible(fn (ContratoVenda $record) => $record->status === 'ativo' && (auth()->user()?->can('Distratar:ContratoVenda') ?? true))
+                ->modalHeading(fn (ContratoVenda $record) => "Distrato Guiado — {$record->numero}")
+                ->modalDescription('Cancela todas as parcelas/boletos em aberto, libera a unidade para disponível e gera a Conta a Pagar de restituição ao cliente (se houver saldo a devolver).')
+                ->modalWidth('2xl')
+                ->fillForm(function (ContratoVenda $record) {
+                    $pago = round((float) ContaReceber::where('contrato_venda_id', $record->id)->sum('valor_recebido'), 2);
+                    return [
+                        'percentual_retencao' => 10,
+                        'valor_retencao' => round($pago * 0.10, 2),
+                        'outras_deducoes' => 0,
+                        'parcelas_restituicao' => 1,
+                        'primeiro_vencimento' => now()->addDays(15)->toDateString(),
+                    ];
+                })
+                ->schema(function (ContratoVenda $record) {
+                    $totalPago = round((float) ContaReceber::where('contrato_venda_id', $record->id)->sum('valor_recebido'), 2);
+                    $qtdAbertos = ContaReceber::where('contrato_venda_id', $record->id)->whereIn('status', ['aberto', 'vencido', 'parcial'])->count();
+
+                    return [
+                        \Filament\Forms\Components\Placeholder::make('info_distrato')
+                            ->label('Situação Atual do Contrato')
+                            ->content('Total efetivamente pago pelo cliente: R$ ' . number_format($totalPago, 2, ',', '.') . " | Títulos em aberto a cancelar: {$qtdAbertos} | Unidade: " . ($record->unidade?->identificacao ?? '-')),
+                        TextInput::make('percentual_retencao')
+                            ->label('% de Retenção Contratual')
+                            ->numeric()->suffix('%')->step(0.1)->default(10)->live(onBlur: true)
+                            ->afterStateUpdated(function (callable $set, $state) use ($totalPago) {
+                                $set('valor_retencao', round($totalPago * ((float) $state / 100), 2));
+                            }),
+                        TextInput::make('valor_retencao')
+                            ->label('Valor da Retenção (R$)')
+                            ->numeric()->prefix('R$')->step(0.01)->default(0)->required()->live(onBlur: true),
+                        TextInput::make('outras_deducoes')
+                            ->label('Outras Deduções (Comissão / Taxas / IPTU)')
+                            ->numeric()->prefix('R$')->step(0.01)->default(0)->live(onBlur: true),
+                        \Filament\Forms\Components\Placeholder::make('liquido_restituir')
+                            ->label('Valor Líquido a Restituir ao Cliente')
+                            ->content(function (\Filament\Schemas\Components\Utilities\Get $get) use ($totalPago) {
+                                $ret = (float) ($get('valor_retencao') ?? 0) + (float) ($get('outras_deducoes') ?? 0);
+                                $liq = max(0, round($totalPago - $ret, 2));
+                                return 'R$ ' . number_format($liq, 2, ',', '.') . ($liq > 0 ? ' (será gerado em Contas a Pagar)' : ' (nada a devolver)');
+                            }),
+                        TextInput::make('parcelas_restituicao')->label('Parcelas da Restituição')->numeric()->minValue(1)->maxValue(60)->default(1)->required(),
+                        DatePicker::make('primeiro_vencimento')->label('Vencimento da 1ª Restituição')->displayFormat('d/m/Y')->default(now()->addDays(15))->required(),
+                        Select::make('plano_conta_id')->label('Plano de Conta (Despesa)')->options(PlanoConta::where('tipo', 'despesa')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable(),
+                        Textarea::make('motivo')->label('Motivo / Observações do Distrato')->rows(2)->columnSpanFull(),
+                    ];
+                })
+                ->action(function (ContratoVenda $record, array $data) {
+                    try {
+                        $res = app(\App\Services\Financeiro\ContratoFinanceiroService::class)->distratar(
+                            $record,
+                            (float) ($data['valor_retencao'] ?? 0),
+                            (float) ($data['outras_deducoes'] ?? 0),
+                            (int) ($data['parcelas_restituicao'] ?? 1),
+                            $data['primeiro_vencimento'],
+                            $data['plano_conta_id'] ?? null,
+                            $data['motivo'] ?? null
+                        );
+                        $msg = "Unidade liberada, {$res['cancelados']} título(s) cancelado(s).";
+                        if ($res['cp_geradas'] > 0) {
+                            $msg .= " Gerada(s) {$res['cp_geradas']} parcela(s) de restituição totalizando R$ " . number_format($res['valor_restituir'], 2, ',', '.') . ".";
+                        }
+                        \Filament\Notifications\Notification::make()->title('Contrato distratado')->body($msg)->success()->send();
+                    } catch (\Throwable $e) {
+                        \Filament\Notifications\Notification::make()->title('Falha ao distratar')->body($e->getMessage())->danger()->send();
+                    }
+                }),
             EditAction::make()->slideOver()->modalWidth('4xl'),
             DeleteAction::make(),
+            ])->icon('heroicon-m-ellipsis-vertical')->tooltip('Ações'),
         ])
         ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])])
         ->defaultSort('created_at', 'desc')->dragReorderableColumns()->stickableColumns();

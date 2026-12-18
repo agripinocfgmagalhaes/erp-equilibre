@@ -45,7 +45,7 @@ class ImportarContrato extends Page
 
             Notification::make()
                 ->title('Contrato importado: ' . $contrato->numero)
-                ->body('Cliente: ' . $contrato->cliente->nome . ' — Unidade: ' . $contrato->unidade->identificacao . '. Revise os valores antes de gerar as parcelas (botão "Gerar CR").')
+                ->body('Cliente: ' . $contrato->cliente->nome . ' — Unidade: ' . $contrato->unidade->identificacao . '. Contrato e todo o Contas a Receber (sinal, parcelas, balões e repasse) gerados automaticamente.')
                 ->success()
                 ->send();
 

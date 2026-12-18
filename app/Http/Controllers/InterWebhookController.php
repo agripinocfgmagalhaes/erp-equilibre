@@ -11,8 +11,16 @@ use Illuminate\Support\Facades\Log;
 
 class InterWebhookController extends Controller
 {
-    public function receber(Request $request): JsonResponse
+    public function receber(Request $request, ?string $token = null): JsonResponse
     {
+        $expected = (string) config('inter.webhook_token', env('INTER_WEBHOOK_TOKEN', ''));
+        $provided = (string) ($token ?? $request->query('token') ?? $request->header('X-Webhook-Token', ''));
+
+        if ($expected !== '' && ! hash_equals($expected, $provided)) {
+            Log::warning('Webhook Inter bloqueado: token invalido', ['ip' => $request->ip()]);
+            return response()->json(['status' => 'unauthorized'], 401);
+        }
+
         $payload = $request->all();
         Log::info('Webhook Inter recebido', $payload);
 

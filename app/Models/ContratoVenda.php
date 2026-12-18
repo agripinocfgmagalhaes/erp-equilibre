@@ -57,7 +57,7 @@ class ContratoVenda extends Model
     {
         $cancelados = 0;
 
-        foreach ($this->contasReceber()->whereIn('status', ['aberto', 'vencido'])->get() as $conta) {
+        foreach ($this->contasReceber()->whereIn('status', ['aberto', 'vencido', 'parcial'])->get() as $conta) {
             if ($conta->inter_codigo_solicitacao) {
                 try {
                     app(InterBoletoService::class)->cancelar($conta);

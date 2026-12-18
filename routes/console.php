@@ -8,6 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('financeiro:importar-extrato')->hourly();
-Schedule::command('financeiro:atualizar-vencidos')->hourly();
+Schedule::command('financeiro:importar-extrato')->hourly()->withoutOverlapping();
+Schedule::command('financeiro:atualizar-vencidos')->hourly()->withoutOverlapping();
+Schedule::command('boletos:varrer-inter')->everyTwoHours()->withoutOverlapping();
 Schedule::command('financeiro:conferir-saldos')->twiceDailyAt(8, 19, 25)->withoutOverlapping();

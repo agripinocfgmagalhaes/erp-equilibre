@@ -100,7 +100,7 @@ class ContaPagarResource extends Resource
             Action::make('darBaixa')->label('Dar Baixa')->icon('heroicon-o-check-circle')->color('success')->iconButton()
                 ->visible(fn (ContaPagar $record) => ! in_array($record->status, ['pago', 'cancelado']))
                 ->schema([
-                    TextInput::make('valor_pago')->label('Valor Pago')->numeric()->prefix('R$')->step(0.01)->required(),
+                    TextInput::make('valor_pago')->label('Valor Pago')->numeric()->prefix('R$')->step(0.01)->required()->helperText('Acima do valor original, a diferença é registrada como juros/multa pagos.'),
                     DatePicker::make('data_pagamento')->label('Data do Pagamento')->displayFormat('d/m/Y')->default(now())->required(),
                     Select::make('conta_bancaria_id')->label('Conta Bancária')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->required(),
                 ])
@@ -166,7 +166,9 @@ class ContaPagarResource extends Resource
             TextColumn::make('nome_contato')->sortable()->label('Contato')->placeholder('—'),
             TextColumn::make('descricao')->label('Descrição')->searchable()->sortable()->weight('medium'),
             TextColumn::make('fasePadrao.nome')->sortable()->label('Fase')->searchable()->placeholder('—'),
-            TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->sortable(),
+            TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->sortable()->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
+            TextColumn::make('valor_pago')->label('Pago')->money('BRL')->alignEnd()->sortable()->toggleable()->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
+            TextColumn::make('juros_multa')->label('Juros/Multa')->money('BRL')->alignEnd()->sortable()->color(fn ($state) => (float) $state > 0 ? 'danger' : 'gray')->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
             TextColumn::make('contaBancaria.nome')->sortable()->label('Conta Bancária')->searchable()->placeholder('—'),
             TextColumn::make('status')->sortable()->label('Status')->badge()
                 ->colors(['gray' => 'aberto', 'success' => 'pago', 'danger' => 'vencido', 'secondary' => 'cancelado'])

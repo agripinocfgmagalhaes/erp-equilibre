@@ -6,9 +6,11 @@ use App\Models\ContaBancaria;
 use App\Models\ContaPagar;
 use App\Models\ContaReceber;
 use App\Models\LancamentoBancario;
+use App\Services\Financeiro\ContaReceberService;
 use App\Services\InterExtratoService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 class ImportarExtratoInter extends Command
 {
@@ -63,7 +65,6 @@ class ImportarExtratoInter extends Command
         $resposta = $service->buscarExtrato($dataInicio, $dataFim);
         $transacoes = $resposta['transacoes'] ?? $resposta;
 
-        // contas que nao sao a padrao entram no hash: evita colisao entre transacoes identicas de contas diferentes
         $sal = $ehPadrao ? '' : $config->id . '|';
         $novos = 0; $conciliadosAuto = 0; $duplicados = 0;
 
@@ -91,13 +92,18 @@ class ImportarExtratoInter extends Command
             $valor = (float) ($t['valor'] ?? 0);
             $data = $t['dataEntrada'] ?? now()->toDateString();
 
-            // Ja foi dado baixa manual (sem extrato) para esse valor/data? Nao cria pendente duplicado: vincula na linha real do extrato.
             $espelho = LancamentoBancario::whereIn('origem', ['conta_receber', 'conta_pagar'])
                 ->where('conta_bancaria_id', $contaBancaria->id)
                 ->where('tipo', $tipo)
                 ->where('valor', $valor)
                 ->whereBetween('data', [now()->parse($data)->subDays(5), now()->parse($data)->addDays(5)])
                 ->first();
+
+            // espelho orfao (titulo sem baixa): descarta e segue o casamento normal
+            if ($espelho && $espelho->origem === 'conta_receber' && (float) (ContaReceber::find($espelho->origem_id)?->valor_recebido ?? 0) <= 0) {
+                $espelho->delete();
+                $espelho = null;
+            }
 
             $lancamento = new LancamentoBancario([
                 'conta_bancaria_id' => $contaBancaria->id,
@@ -140,15 +146,11 @@ class ImportarExtratoInter extends Command
             }
 
             if (($t['tipoOperacao'] ?? '') === 'C') {
-                $porBoleto = null;
-                if (preg_match('/^RECEBIMENTO TITULO.*?(\d+)\s*$/', (string) $lancamento->descricao, $mb)) {
-                    $doc = ltrim($mb[1], '0');
-                    if ($doc !== '') {
-                        $porBoleto = ContaReceber::where('status', '!=', 'cancelado')
-                            ->whereRaw("TRIM(LEADING '0' FROM inter_nosso_numero) = ?", [$doc])->first();
-                        if ($porBoleto && LancamentoBancario::tituloCoberto('entrada', $porBoleto, $lancamento->id)) $porBoleto = null;
-                    }
+                $porBoleto = $lancamento->identificarContaReceberPorBoleto() ?? $lancamento->resolverBoletoViaApiInter();
+                if ($porBoleto && LancamentoBancario::tituloCoberto('entrada', $porBoleto, $lancamento->id)) {
+                    $porBoleto = null;
                 }
+
                 $candidatos = $porBoleto ? collect([$porBoleto]) : (ContaReceber::where('status', '!=', 'cancelado')
                     ->where('valor', $lancamento->valor)
                     ->whereBetween('data_vencimento', [
@@ -172,8 +174,10 @@ class ImportarExtratoInter extends Command
                 if ($candidatos->count() === 1) {
                     $conta = $candidatos->first();
                     $lancamento->update(['conciliado' => true, 'conciliado_em' => now(), 'origem_id' => $conta->id]);
-                    if ($conta->status !== 'recebido') {
-                        $conta->update(['status' => 'recebido', 'valor_recebido' => $lancamento->valor, 'data_recebimento' => $lancamento->data]);
+                    if (! in_array($conta->status, ['recebido', 'cancelado'], true)) {
+                        $saldo = round((float) $conta->valor - (float) $conta->valor_recebido, 2);
+                        $pagar = $saldo > 0 ? min((float) $lancamento->valor, (float) $lancamento->valor) : (float) $lancamento->valor;
+                        app(ContaReceberService::class)->darBaixa($conta, $pagar, $lancamento->data->toDateString(), $contaBancaria->id, true);
                     }
                     $conta->update(['conciliado_bancariamente' => true]);
                     $conciliadosAuto++;
@@ -189,16 +193,34 @@ class ImportarExtratoInter extends Command
     {
         if (! preg_match('/^PIX RECEBIDO - Cp :\d+-(.+)$/u', trim($descricao), $m)) return null;
         $nome = trim(preg_replace('/\s+/', ' ', $m[1]));
-        if (mb_strlen($nome) < 8) return null;
-        $q = \App\Models\Cliente::query();
-        $q = mb_strlen($nome) >= 28 ? $q->where('nome', 'like', $nome . '%') : $q->where('nome', $nome);
-        $clientes = $q->limit(2)->pluck('id');
+        if (mb_strlen($nome) < 6) return null;
+
+        $alvo = Str::ascii(mb_strtolower($nome));
+        $clientes = \App\Models\Cliente::select('id', 'nome', 'conjuge_nome')->get()->filter(function ($c) use ($alvo) {
+            $tit = Str::ascii(mb_strtolower(trim((string) $c->nome)));
+            if ($tit !== '' && ($tit === $alvo || str_starts_with($tit, $alvo) || str_starts_with($alvo, $tit))) return true;
+            $conj = Str::ascii(mb_strtolower(trim((string) $c->conjuge_nome)));
+            return $conj !== '' && ($conj === $alvo || str_starts_with($conj, $alvo) || str_starts_with($alvo, $conj));
+        })->pluck('id');
+
         if ($clientes->count() !== 1) return null;
-        return ContaReceber::where('cliente_id', $clientes->first())
+
+        $limiteVencimento = $data ? Carbon::parse($data)->addDays(20)->endOfDay() : null;
+
+        $abertos = ContaReceber::where('cliente_id', $clientes->first())
             ->whereNotIn('status', ['recebido', 'cancelado'])
-            ->where('valor', $valor)
-            ->when($data, fn ($q) => $q->whereDate('data_vencimento', '<=', \Carbon\Carbon::parse($data)->addDays(35)))
+            ->when($limiteVencimento, fn ($q) => $q->whereDate('data_vencimento', '<=', $limiteVencimento))
             ->orderBy('data_vencimento')->get()
-            ->first(fn ($c) => ! LancamentoBancario::tituloCoberto('entrada', $c, $lancamentoId));
+            ->reject(fn ($c) => LancamentoBancario::tituloCoberto('entrada', $c, $lancamentoId));
+
+        // 1. Tenta valor exato (sem atraso ou sem encargos)
+        $exato = $abertos->first(fn ($c) => abs(round((float) $c->valor - (float) $c->valor_recebido, 2) - round($valor, 2)) <= 0.05);
+        if ($exato) return $exato;
+
+        // 2. Tenta valor atualizado com multa 2% + juros 1% a.m. pro-rata para a data do pagamento
+        if ($data) {
+            return $abertos->first(fn ($c) => abs($c->valorAtualizadoParaData($data) - round($valor, 2)) <= 0.05);
+        }
+        return null;
     }
 }

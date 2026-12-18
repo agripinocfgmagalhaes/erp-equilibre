@@ -334,7 +334,9 @@ Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-doc
             TextColumn::make('planoConta.nome')->sortable()->label('Plano de Conta')->searchable()->placeholder('—'),
             TextColumn::make('cliente.nome')->sortable()->label('Cliente')->searchable()->placeholder('—'),
             TextColumn::make('descricao')->sortable()->label('Descrição')->searchable()->weight('medium')->limit(40),
-            TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->sortable(),
+            TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->sortable()->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
+            TextColumn::make('valor_recebido')->label('Recebido')->money('BRL')->alignEnd()->sortable()->toggleable()->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
+            TextColumn::make('juros_multa')->label('Juros/Multa')->money('BRL')->alignEnd()->sortable()->color(fn ($state) => (float) $state > 0 ? 'success' : 'gray')->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
             TextColumn::make('contaBancaria.nome')->sortable()->label('Conta Bancária')->searchable()->placeholder('—'),
             TextColumn::make('status')->sortable()->label('Status')->badge()
                 ->colors(['gray' => 'aberto', 'success' => 'recebido', 'danger' => 'vencido', 'warning' => 'cancelado'])

@@ -31,8 +31,45 @@ class ContaReceber extends Model
     protected static function booted(): void
     {
         static::saving(function (ContaReceber $conta) {
-            if ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->isPast()) $conta->status = 'vencido';
-            if ($conta->status === 'vencido' && $conta->data_vencimento && ! $conta->data_vencimento->isPast()) $conta->status = 'aberto';
+            if ($conta->status === 'cancelado') {
+                return;
+            }
+
+            $quitado = (float) $conta->valor > 0 && (float) $conta->valor_recebido >= ((float) $conta->valor - 1.00);
+            if ($quitado) {
+                $conta->status = 'recebido';
+                return;
+            }
+
+            if ((float) $conta->valor_recebido > 0 && $conta->status !== 'parcial') {
+                $conta->status = 'parcial';
+                return;
+            }
+
+            if ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->isPast()) {
+                $conta->status = 'vencido';
+            }
+
+            if ($conta->status === 'vencido' && $conta->data_vencimento && ! $conta->data_vencimento->isPast()) {
+                $conta->status = 'aberto';
+            }
         });
+    }
+
+    public function valorAtualizadoParaData($dataPagamento, float $multaPct = 2.0, float $jurosMensalPct = 1.0): float
+    {
+        $saldo = round((float) $this->valor - (float) $this->valor_recebido, 2);
+        if ($saldo <= 0 || ! $this->data_vencimento) {
+            return max(0.0, $saldo);
+        }
+        $dtPag = \Carbon\Carbon::parse($dataPagamento)->startOfDay();
+        $dtVenc = $this->data_vencimento->copy()->startOfDay();
+        if ($dtPag->lte($dtVenc)) {
+            return $saldo;
+        }
+        $dias = $dtVenc->diffInDays($dtPag);
+        $multa = $saldo * ($multaPct / 100);
+        $juros = $saldo * (($jurosMensalPct / 100) / 30) * $dias;
+        return round($saldo + $multa + $juros, 2);
     }
 }
