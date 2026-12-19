@@ -170,7 +170,7 @@ class ContratoVendaResource extends Resource
                             return $baloes->map(fn ($b) => $b->descricao.' '.$b->ordem.' — R$ '.number_format($b->valor, 2, ',', '.').' em '.$b->data_vencimento->format('d/m/Y'))->implode('  |  ');
                         }),
                     ])->columns(1),
-                    Section::make('Repasse Bancário (FGTS + Subsídio + Financiamento)')->schema([
+                    Section::make('Financiamento Bancário (FGTS + Subsídio + Financiamento)')->schema([
                         TextInput::make('repasse_valor')->label('Valor do Repasse')->numeric()->prefix('R$')->step(0.01)->default(0),
                         DatePicker::make('repasse_vencimento')->label('Previsão do Repasse')->displayFormat('d/m/Y')->default(now()->addMonths(6)),
                     ])->columns(2),

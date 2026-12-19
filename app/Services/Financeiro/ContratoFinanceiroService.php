@@ -314,7 +314,7 @@ class ContratoFinanceiroService
                 $gerados++;
             }
 
-            // 4. Repasse Bancário (FGTS + Subsídio + Financiamento)
+            // 4. Financiamento Bancário (FGTS + Subsídio + Financiamento)
             $valorRepasse = array_key_exists('repasse_valor', $opcoes)
                 ? (float) $opcoes['repasse_valor']
                 : round((float) $contrato->valor_financiamento + (float) $contrato->valor_fgts + (float) $contrato->valor_subsidio, 2);
@@ -331,7 +331,7 @@ class ContratoFinanceiroService
                     : (($dataEntregaRef && $dataEntregaRef->isFuture()) ? $dataEntregaRef->toDateString() : now()->addMonths(6)->toDateString());
 
                 \App\Models\ContaReceber::create([
-                    'descricao' => 'Repasse Bancário - ' . $contrato->numero,
+                    'descricao' => 'Financiamento Bancário - ' . $contrato->numero,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
                     'projeto_id' => $projetoId,
