@@ -70,12 +70,13 @@ class ContratoFinanceiroService
         }
 
         $projetoId = $contrato->unidade?->projeto_id;
+        $numeroDocumento = filled($contrato->unidade?->identificacao) ? trim((string) $contrato->unidade->identificacao) : null;
         $planoContaId = $planoContaId ?: ($titulos->first()->plano_conta_id ?? null);
 
         return DB::transaction(function () use (
             $contrato, $titulos, $totalNegociado, $valorEntrada, $dataEntrada,
             $saldoAParcelar, $qtdParcelas, $taxaJurosMensal, $primeiroVencimento,
-            $projetoId, $planoContaId
+            $projetoId, $planoContaId, $numeroDocumento
         ) {
             // 1. Cancela boletos ativos no Inter e marca titulos antigos como cancelados
             foreach ($titulos as $t) {
@@ -98,6 +99,7 @@ class ContratoFinanceiroService
             if ($valorEntrada > 0) {
                 ContaReceber::create([
                     'descricao' => "Entrada Acordo - {$contrato->numero}",
+                    'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
                     'projeto_id' => $projetoId,
@@ -118,6 +120,7 @@ class ContratoFinanceiroService
                 for ($i = 1; $i <= $qtdParcelas; $i++) {
                     ContaReceber::create([
                         'descricao' => "Acordo {$i}/{$qtdParcelas} - {$contrato->numero}",
+                        'numero_documento' => $numeroDocumento,
                         'contrato_venda_id' => $contrato->id,
                         'cliente_id' => $contrato->cliente_id,
                         'projeto_id' => $projetoId,
@@ -237,6 +240,7 @@ class ContratoFinanceiroService
     {
         return \Illuminate\Support\Facades\DB::transaction(function () use ($contrato, $opcoes) {
             $projetoId = $contrato->unidade?->projeto_id;
+            $numeroDocumento = filled($contrato->unidade?->identificacao) ? trim((string) $contrato->unidade->identificacao) : null;
             $planoContaId = $opcoes['plano_conta_id']
                 ?? \App\Models\PlanoConta::where('tipo', 'receita')
                     ->where('ativo', true)
@@ -255,6 +259,7 @@ class ContratoFinanceiroService
 
                 \App\Models\ContaReceber::create([
                     'descricao' => 'Sinal - ' . $contrato->numero,
+                    'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
                     'projeto_id' => $projetoId,
@@ -285,6 +290,7 @@ class ContratoFinanceiroService
                 for ($i = 1; $i <= $qtd; $i++) {
                     \App\Models\ContaReceber::create([
                         'descricao' => "Parcela {$i}/{$qtd} - {$contrato->numero}",
+                        'numero_documento' => $numeroDocumento,
                         'contrato_venda_id' => $contrato->id,
                         'cliente_id' => $contrato->cliente_id,
                         'projeto_id' => $projetoId,
@@ -302,6 +308,7 @@ class ContratoFinanceiroService
             foreach ($contrato->baloes()->orderBy('ordem')->get() as $balao) {
                 \App\Models\ContaReceber::create([
                     'descricao' => "{$balao->descricao} {$balao->ordem} - {$contrato->numero}",
+                    'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
                     'projeto_id' => $projetoId,
@@ -332,6 +339,7 @@ class ContratoFinanceiroService
 
                 \App\Models\ContaReceber::create([
                     'descricao' => 'Financiamento Bancário - ' . $contrato->numero,
+                    'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
                     'projeto_id' => $projetoId,
