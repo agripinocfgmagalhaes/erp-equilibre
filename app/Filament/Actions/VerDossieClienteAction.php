@@ -39,7 +39,7 @@ class VerDossieClienteAction
             ->modalDescription(fn (Model $record): ?string => self::montarSubtitulo($record))
             ->modalContent(fn (Model $record): View => view(
                 'filament.modals.dossie-cliente',
-                self::resolverDados($record)
+                ['record' => $record]
             ))
             ->fillForm(function (Model $record): array {
                 $ent = self::resolverEntidades($record);
@@ -288,7 +288,7 @@ class VerDossieClienteAction
         ];
     }
 
-    protected static function resolverDados(Model $record): array
+    public static function resolverDados(Model $record): array
     {
         $ent       = self::resolverEntidades($record);
         $cliente   = $ent['cliente'];
