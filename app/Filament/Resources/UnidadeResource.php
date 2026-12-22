@@ -71,9 +71,11 @@ class UnidadeResource extends Resource
                 SelectFilter::make('projeto_id')->label('Projeto')->options(Projeto::pluck('nome', 'id'))->searchable(),
             ])
             ->recordActions([
-                VerDossieClienteAction::make(),
-                EditAction::make()->slideOver()->modalWidth('4xl')->iconButton(),
-                DeleteAction::make()->iconButton(),
+                \Filament\Actions\ActionGroup::make([
+                    VerDossieClienteAction::make(),
+                    EditAction::make()->slideOver()->modalWidth('4xl'),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 BulkAction::make('editarLote')

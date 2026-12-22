@@ -103,7 +103,12 @@ class ClienteResource extends Resource
                     ->icon('heroicon-o-arrow-up-tray'),
             ])
             ->recordActions([
-                VerDossieClienteAction::make(),EditAction::make()->slideOver(), DeleteAction::make()])
+                \Filament\Actions\ActionGroup::make([
+                    VerDossieClienteAction::make(),
+                    EditAction::make()->slideOver(),
+                    DeleteAction::make(),
+                ]),
+            ])
             ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])])
             ->defaultSort('nome')
             ->dragReorderableColumns()
