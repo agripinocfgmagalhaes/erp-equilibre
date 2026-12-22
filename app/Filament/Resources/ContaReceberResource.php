@@ -107,7 +107,6 @@ class ContaReceberResource extends Resource
         ])
         ->filtersFormColumns(2)
         ->recordActions([
-                VerDossieClienteAction::make(),
 Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-document-currency-dollar')->color('info')->iconButton()
                 ->visible(fn (ContaReceber $record) => !$record->inter_codigo_solicitacao && $record->status !== 'recebido')
                 ->action(function (ContaReceber $record) {
@@ -124,6 +123,7 @@ Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-doc
                 ->modalSubmitAction(false)
                 ->modalCancelAction(false),
             \Filament\Actions\ActionGroup::make([
+                VerDossieClienteAction::make(),
             Action::make('darBaixa')->label('Dar Baixa')->icon('heroicon-o-check-circle')->color('success')
                 ->visible(fn (ContaReceber $record) => ! in_array($record->status, ['recebido', 'cancelado']))
                 ->schema(fn (ContaReceber $record) => [

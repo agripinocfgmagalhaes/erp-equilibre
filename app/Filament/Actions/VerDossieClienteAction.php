@@ -24,7 +24,6 @@ class VerDossieClienteAction
             ->tooltip('Ver Dossiê Completo (Cliente, Contrato, Unidade e Financeiro)')
             ->icon('heroicon-o-identification')
             ->color('primary')
-            ->iconButton()
             ->slideOver()
             ->modalWidth('5xl')
             ->modalSubmitActionLabel('Salvar Anotações')

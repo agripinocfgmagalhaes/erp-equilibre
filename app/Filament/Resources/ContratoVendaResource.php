@@ -130,8 +130,8 @@ class ContratoVendaResource extends Resource
         ->contentGrid(fn () => $livewire->isListLayout() ? null : ['md' => 2, 'lg' => 3])
         ->filters([SelectFilter::make('status')->options(['ativo' => 'Ativo', 'distratado' => 'Distratado', 'cancelado' => 'Cancelado'])])
         ->recordActions([
-                VerDossieClienteAction::make(),
             \Filament\Actions\ActionGroup::make([
+                VerDossieClienteAction::make(),
                 Action::make('alterarVencimentos')->label('Alterar Vencimentos')->icon('heroicon-o-calendar')->color('gray')
                 ->visible(fn (ContratoVenda $record) => \App\Models\ContaReceber::where('contrato_venda_id', $record->id)->where('status', 'aberto')->exists())
                 ->schema(function (ContratoVenda $record) {
