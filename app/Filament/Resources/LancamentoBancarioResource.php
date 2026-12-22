@@ -290,6 +290,7 @@ class LancamentoBancarioResource extends Resource
                             if ($conta && ! in_array($conta->status, ['pago', 'cancelado'], true)) {
                                 $conta->darBaixa($record->valor, $record->data->toDateString());
                             }
+                            $conta?->refresh();
                             $updatesCr = ['conciliado_bancariamente' => true];
                             if ($conta && empty($conta->inter_nosso_numero) && preg_match('/RECEBIMENTO\\s+TITULO.*?(\\d+)\\s*$/i', (string) $record->descricao, $mNosso)) {
                                 $updatesCr['inter_nosso_numero'] = ltrim($mNosso[1], '0');
@@ -327,6 +328,7 @@ class LancamentoBancarioResource extends Resource
                                     }
                                 });
                             }
+                            $conta?->refresh();
                             $updatesCr = ['conciliado_bancariamente' => true];
                             if ($conta && empty($conta->inter_nosso_numero) && preg_match('/RECEBIMENTO\\s+TITULO.*?(\\d+)\\s*$/i', (string) $record->descricao, $mNosso)) {
                                 $updatesCr['inter_nosso_numero'] = ltrim($mNosso[1], '0');

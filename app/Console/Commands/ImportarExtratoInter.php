@@ -140,6 +140,7 @@ class ImportarExtratoInter extends Command
                     if ($conta->status !== 'pago') {
                         $conta->darBaixa($lancamento->valor, $lancamento->data);
                     }
+                    $conta->refresh();
                     $conta->update(['conciliado_bancariamente' => true]);
                     $conciliadosAuto++;
                 }
@@ -179,6 +180,7 @@ class ImportarExtratoInter extends Command
                         $pagar = $saldo > 0 ? min((float) $lancamento->valor, (float) $lancamento->valor) : (float) $lancamento->valor;
                         app(ContaReceberService::class)->darBaixa($conta, $pagar, $lancamento->data->toDateString(), $contaBancaria->id, true);
                     }
+                    $conta->refresh();
                     $conta->update(['conciliado_bancariamente' => true]);
                     $conciliadosAuto++;
                 }
