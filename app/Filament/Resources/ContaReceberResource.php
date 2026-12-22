@@ -1,5 +1,7 @@
 <?php
 namespace App\Filament\Resources;
+
+use App\Filament\Actions\VerDossieClienteAction;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
 use Filament\Forms\Components\TextInput;
@@ -105,6 +107,7 @@ class ContaReceberResource extends Resource
         ])
         ->filtersFormColumns(2)
         ->recordActions([
+                VerDossieClienteAction::make(),
 Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-document-currency-dollar')->color('info')->iconButton()
                 ->visible(fn (ContaReceber $record) => !$record->inter_codigo_solicitacao && $record->status !== 'recebido')
                 ->action(function (ContaReceber $record) {

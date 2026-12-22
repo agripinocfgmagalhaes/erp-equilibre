@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\VerDossieClienteAction;
+
 use App\Filament\Imports\ClienteImporter;
 use App\Filament\Resources\ClienteResource\Pages;
 use App\Filament\Resources\ClienteResource\Pages\ListClientes;
@@ -100,7 +102,8 @@ class ClienteResource extends Resource
                     ->label('Importar Planilha')
                     ->icon('heroicon-o-arrow-up-tray'),
             ])
-            ->recordActions([EditAction::make()->slideOver(), DeleteAction::make()])
+            ->recordActions([
+                VerDossieClienteAction::make(),EditAction::make()->slideOver(), DeleteAction::make()])
             ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])])
             ->defaultSort('nome')
             ->dragReorderableColumns()

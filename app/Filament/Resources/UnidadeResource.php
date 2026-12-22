@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\VerDossieClienteAction;
+
 use App\Filament\Resources\UnidadeResource\Pages\ListUnidades;
 use App\Models\Projeto;
 use App\Models\Unidade;
@@ -69,6 +71,7 @@ class UnidadeResource extends Resource
                 SelectFilter::make('projeto_id')->label('Projeto')->options(Projeto::pluck('nome', 'id'))->searchable(),
             ])
             ->recordActions([
+                VerDossieClienteAction::make(),
                 EditAction::make()->slideOver()->modalWidth('4xl')->iconButton(),
                 DeleteAction::make()->iconButton(),
             ])
