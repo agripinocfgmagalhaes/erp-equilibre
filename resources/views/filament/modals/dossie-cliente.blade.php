@@ -164,7 +164,7 @@
         .ds-note {
             margin-top: 10px; padding: 8px 10px; border-radius: 7px;
             background: var(--ds-bg-soft); border: 1px solid var(--ds-border);
-            font-size: 12px; color: var(--ds-muted);
+            font-size: 12px; color: var(--ds-muted); white-space: pre-line;
         }
         .ds-empty { padding: 26px; text-align: center; color: var(--ds-muted); }
     </style>

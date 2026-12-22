@@ -7,6 +7,9 @@ use App\Models\ContaReceber;
 use App\Models\ContratoVenda;
 use App\Models\Unidade;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Section;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -24,7 +27,7 @@ class VerDossieClienteAction
             ->iconButton()
             ->slideOver()
             ->modalWidth('5xl')
-            ->modalSubmitAction(false)
+            ->modalSubmitActionLabel('Salvar Anotações')
             ->modalCancelActionLabel('Fechar')
             ->visible(function (Model $record): bool {
                 if ($record instanceof ContaReceber) {
@@ -38,7 +41,129 @@ class VerDossieClienteAction
             ->modalContent(fn (Model $record): View => view(
                 'filament.modals.dossie-cliente',
                 self::resolverDados($record)
-            ));
+            ))
+            ->fillForm(function (Model $record): array {
+                $ent = self::resolverEntidades($record);
+
+                return [
+                    'nova_anotacao'        => '',
+                    'observacoes_contrato' => (string) ($ent['contrato']?->observacoes ?? ''),
+                    'observacoes_cliente'  => (string) ($ent['cliente']?->observacoes ?? ''),
+                    'observacoes_unidade'  => (string) ($ent['unidade']?->observacoes ?? ''),
+                ];
+            })
+            ->schema(function (Model $record): array {
+                $ent = self::resolverEntidades($record);
+                $temContrato = (bool) $ent['contrato'];
+                $temCliente  = (bool) $ent['cliente'];
+                $temUnidade  = (bool) $ent['unidade'];
+
+                $destinoLabel = $temContrato
+                    ? 'Contrato #' . ($ent['contrato']->numero ?? $ent['contrato']->id)
+                    : ($temCliente ? 'Cliente' : 'Unidade');
+
+                $campos = [
+                    Textarea::make('nova_anotacao')
+                        ->label("Nova anotação rápida (salva com data/hora em: {$destinoLabel})")
+                        ->placeholder('Ex.: Cliente informou que fará o pagamento na sexta via Pix...')
+                        ->rows(2)
+                        ->columnSpanFull(),
+                ];
+
+                if ($temContrato) {
+                    $campos[] = Textarea::make('observacoes_contrato')
+                        ->label('Anotações do Contrato')
+                        ->rows(4)
+                        ->columnSpan($temCliente ? 1 : 2);
+                }
+
+                if ($temCliente) {
+                    $campos[] = Textarea::make('observacoes_cliente')
+                        ->label('Anotações do Cliente')
+                        ->rows(4)
+                        ->columnSpan($temContrato ? 1 : 2);
+                }
+
+                if (! $temContrato && ! $temCliente && $temUnidade) {
+                    $campos[] = Textarea::make('observacoes_unidade')
+                        ->label('Anotações da Unidade')
+                        ->rows(4)
+                        ->columnSpanFull();
+                }
+
+                return [
+                    Section::make('Espaço de Anotações')
+                        ->icon('heroicon-o-pencil-square')
+                        ->compact()
+                        ->columns(2)
+                        ->schema($campos),
+                ];
+            })
+            ->action(function (Model $record, array $data): void {
+                $ent      = self::resolverEntidades($record);
+                $contrato = $ent['contrato'];
+                $cliente  = $ent['cliente'];
+                $unidade  = $ent['unidade'];
+
+                $novaNota = trim((string) ($data['nova_anotacao'] ?? ''));
+                $carimbo  = '[' . now()->format('d/m/Y H:i') . ' • ' . (auth()->user()?->name ?? 'Sistema') . '] ';
+
+                $obsContrato = array_key_exists('observacoes_contrato', $data)
+                    ? trim((string) $data['observacoes_contrato'])
+                    : null;
+                $obsCliente = array_key_exists('observacoes_cliente', $data)
+                    ? trim((string) $data['observacoes_cliente'])
+                    : null;
+                $obsUnidade = array_key_exists('observacoes_unidade', $data)
+                    ? trim((string) $data['observacoes_unidade'])
+                    : null;
+
+                if ($novaNota !== '') {
+                    $linhaNova = $carimbo . $novaNota;
+                    if ($contrato) {
+                        $obsContrato = $obsContrato !== '' && $obsContrato !== null
+                            ? $linhaNova . "\n" . $obsContrato
+                            : $linhaNova;
+                    } elseif ($cliente) {
+                        $obsCliente = $obsCliente !== '' && $obsCliente !== null
+                            ? $linhaNova . "\n" . $obsCliente
+                            : $linhaNova;
+                    } elseif ($unidade) {
+                        $obsUnidade = $obsUnidade !== '' && $obsUnidade !== null
+                            ? $linhaNova . "\n" . $obsUnidade
+                            : $linhaNova;
+                    }
+                }
+
+                $salvou = false;
+
+                if ($contrato && $obsContrato !== null && $obsContrato !== trim((string) ($contrato->observacoes ?? ''))) {
+                    $contrato->update(['observacoes' => $obsContrato === '' ? null : $obsContrato]);
+                    $salvou = true;
+                }
+
+                if ($cliente && $obsCliente !== null && $obsCliente !== trim((string) ($cliente->observacoes ?? ''))) {
+                    $cliente->update(['observacoes' => $obsCliente === '' ? null : $obsCliente]);
+                    $salvou = true;
+                }
+
+                if (! $contrato && ! $cliente && $unidade && $obsUnidade !== null && $obsUnidade !== trim((string) ($unidade->observacoes ?? ''))) {
+                    $unidade->update(['observacoes' => $obsUnidade === '' ? null : $obsUnidade]);
+                    $salvou = true;
+                }
+
+                if ($salvou) {
+                    Notification::make()
+                        ->title('Anotações salvas com sucesso')
+                        ->success()
+                        ->send();
+                } else {
+                    Notification::make()
+                        ->title('Nenhuma alteração para salvar')
+                        ->info()
+                        ->send();
+                }
+            });
     }
 
     protected static function montarTitulo(Model $record): string
@@ -96,7 +221,7 @@ class VerDossieClienteAction
         return $partes ? implode(' • ', $partes) : null;
     }
 
-    protected static function resolverDados(Model $record): array
+    protected static function resolverEntidades(Model $record): array
     {
         $cliente   = null;
         $contrato  = null;
@@ -155,6 +280,22 @@ class VerDossieClienteAction
             $contrato = $contratos->first();
             $cliente  = $contrato?->cliente;
         }
+
+        return [
+            'cliente'   => $cliente,
+            'contrato'  => $contrato,
+            'unidade'   => $unidade,
+            'contratos' => $contratos,
+        ];
+    }
+
+    protected static function resolverDados(Model $record): array
+    {
+        $ent       = self::resolverEntidades($record);
+        $cliente   = $ent['cliente'];
+        $contrato  = $ent['contrato'];
+        $unidade   = $ent['unidade'];
+        $contratos = $ent['contratos'];
 
         // Busca Contas a Receber do contrato + títulos legados do mesmo cliente sem contrato_venda_id
         $contasQuery = ContaReceber::with(['planoConta', 'contaBancaria', 'projeto'])
