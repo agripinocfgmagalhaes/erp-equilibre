@@ -4,12 +4,12 @@
 <style>
     /* === GEMINI / MATERIAL 3 DESIGN SYSTEM PARA FILAMENT V4 === */
     :root {
-        --gem-bg: #f0f4f9;
+        --gem-bg: #ffffff;
         --gem-sidebar: #ffffff;
         --gem-surface: #ffffff;
-        --gem-table-bg: #f9f9f9;
-        --gem-surface-alt: #f8fafd;
-        --gem-hover: #e8eef6;
+        --gem-table-bg: #f7f7f7;
+        --gem-surface-alt: #f1f1f1;
+        --gem-hover: #efefef;
         --gem-active-bg: #d3e3fd;
         --gem-active-text: #041e49;
         --gem-border: #e1e3e1;
@@ -190,5 +190,84 @@
     .fi-ta-table td .font-semibold,
     .fi-ta-table td .font-bold {
         font-weight: 600 !important;
+    }
+
+    /* Ajuste fino de tamanhos e alinhamento da tabela */
+    .fi-ta-table th,
+    .fi-ta-table th button,
+    .fi-ta-table th span {
+        font-size: 0.8125rem !important;
+        line-height: 1.25rem !important;
+        vertical-align: middle !important;
+    }
+
+    .fi-ta-table td {
+        font-size: 0.84rem !important;
+        line-height: 1.3 !important;
+        vertical-align: middle !important;
+    }
+
+    .fi-ta-table td .fi-badge,
+    .fi-ta-table td .fi-badge span {
+        font-size: 0.84rem !important;
+        line-height: 1.2 !important;
+    }
+
+    .fi-ta-table td .fi-badge {
+        padding: 0.25rem 0.65rem !important;
+    }
+
+    .fi-ta-text-item-description {
+        font-size: 0.75rem !important;
+        line-height: 1.2 !important;
+    }
+
+    /* Bloco completo da tabela no cinza Gemini */
+    .fi-ta-ctn,
+    .fi-ta-header-toolbar,
+    .fi-ta-content,
+    .fi-ta-table,
+    .fi-ta-table tbody,
+    .fi-ta-table tbody tr,
+    .fi-ta-footer {
+        background-color: var(--gem-table-bg) !important;
+    }
+
+    /* Barra de rolagem discreta */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: #d4d4d4 transparent;
+    }
+
+    .dark * {
+        scrollbar-color: #3f4144 transparent;
+    }
+
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background-color: #d4d4d4;
+        border-radius: 9999px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: #a3a3a3;
+    }
+
+    .dark ::-webkit-scrollbar-thumb {
+        background-color: #3f4144;
+    }
+
+    .dark ::-webkit-scrollbar-thumb:hover {
+        background-color: #5a5d61;
     }
 </style>
