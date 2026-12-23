@@ -481,4 +481,80 @@
         background-color: rgba(15, 23, 42, 0.12) !important;
         color: #0f172a !important;
     }
+
+    /* Destaque forte no item ativo de .fi-tabs */
+    .fi-tabs .fi-tabs-item.fi-active,
+    .fi-tabs .fi-tabs-item[aria-selected="true"],
+    .fi-tabs .fi-tabs-item[data-active],
+    .fi-tabs .fi-tabs-item.fi-active > button,
+    .fi-tabs .fi-tabs-item.fi-active > a {
+        background-color: #0f172a !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        border-radius: 0.5rem !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2) !important;
+    }
+
+    .fi-tabs .fi-tabs-item.fi-active *,
+    .fi-tabs .fi-tabs-item[aria-selected="true"] *,
+    .fi-tabs .fi-tabs-item[data-active] * {
+        color: #ffffff !important;
+    }
+
+    .fi-tabs .fi-tabs-item.fi-active .fi-badge,
+    .fi-tabs .fi-tabs-item[aria-selected="true"] .fi-badge,
+    .fi-tabs .fi-tabs-item[data-active] .fi-badge {
+        background-color: rgba(255, 255, 255, 0.18) !important;
+        color: #ffffff !important;
+    }
+
+    .dark .fi-tabs .fi-tabs-item.fi-active,
+    .dark .fi-tabs .fi-tabs-item[aria-selected="true"],
+    .dark .fi-tabs .fi-tabs-item[data-active] {
+        background-color: #f8fafc !important;
+        color: #0f172a !important;
+    }
+
+    .dark .fi-tabs .fi-tabs-item.fi-active *,
+    .dark .fi-tabs .fi-tabs-item[aria-selected="true"] *,
+    .dark .fi-tabs .fi-tabs-item[data-active] * {
+        color: #0f172a !important;
+    }
+
+    /* Sidebar abre ao passar o mouse no desktop */
+    @media (min-width: 1024px) {
+        .fi-sidebar:not(:hover) {
+            width: 3.75rem !important;
+            min-width: 3.75rem !important;
+            max-width: 3.75rem !important;
+            overflow: hidden !important;
+            transition: width 0.18s ease, min-width 0.18s ease !important;
+        }
+
+        .fi-sidebar:hover {
+            width: 17rem !important;
+            min-width: 17rem !important;
+            max-width: 17rem !important;
+            z-index: 40 !important;
+            transition: width 0.18s ease, min-width 0.18s ease !important;
+        }
+
+        .fi-sidebar:not(:hover) .fi-sidebar-item-label,
+        .fi-sidebar:not(:hover) .fi-sidebar-group-label,
+        .fi-sidebar:not(:hover) .fi-brand span {
+            opacity: 0 !important;
+            width: 0 !important;
+            overflow: hidden !important;
+            white-space: nowrap !important;
+            transition: opacity 0.12s ease !important;
+        }
+
+        .fi-sidebar:hover .fi-sidebar-item-label,
+        .fi-sidebar:hover .fi-sidebar-group-label,
+        .fi-sidebar:hover .fi-brand span {
+            opacity: 1 !important;
+            width: auto !important;
+            transition: opacity 0.16s ease 0.04s !important;
+        }
+    }
 </style>
