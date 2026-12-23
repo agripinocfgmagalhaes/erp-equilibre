@@ -98,7 +98,7 @@ class ContratoFinanceiroService
             // 2. Gera entrada do acordo, se houver
             if ($valorEntrada > 0) {
                 ContaReceber::create([
-                    'descricao' => "Entrada Acordo - {$contrato->numero}",
+                    'descricao' => 'Entrada Acordo',
                     'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
@@ -119,7 +119,7 @@ class ContratoFinanceiroService
 
                 for ($i = 1; $i <= $qtdParcelas; $i++) {
                     ContaReceber::create([
-                        'descricao' => "Acordo {$i}/{$qtdParcelas} - {$contrato->numero}",
+                        'descricao' => "Acordo {$i}/{$qtdParcelas}",
                         'numero_documento' => $numeroDocumento,
                         'contrato_venda_id' => $contrato->id,
                         'cliente_id' => $contrato->cliente_id,
@@ -258,7 +258,7 @@ class ContratoFinanceiroService
                     : ($contrato->data_contrato ?? now()->toDateString());
 
                 \App\Models\ContaReceber::create([
-                    'descricao' => 'Sinal - ' . $contrato->numero,
+                    'descricao' => 'Sinal',
                     'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
@@ -289,7 +289,7 @@ class ContratoFinanceiroService
 
                 for ($i = 1; $i <= $qtd; $i++) {
                     \App\Models\ContaReceber::create([
-                        'descricao' => "Parcela {$i}/{$qtd} - {$contrato->numero}",
+                        'descricao' => "Parcela {$i}/{$qtd}",
                         'numero_documento' => $numeroDocumento,
                         'contrato_venda_id' => $contrato->id,
                         'cliente_id' => $contrato->cliente_id,
@@ -307,7 +307,7 @@ class ContratoFinanceiroService
             // 3. Balões (Reforços)
             foreach ($contrato->baloes()->orderBy('ordem')->get() as $balao) {
                 \App\Models\ContaReceber::create([
-                    'descricao' => "{$balao->descricao} {$balao->ordem} - {$contrato->numero}",
+                    'descricao' => "{$balao->descricao} {$balao->ordem}",
                     'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
@@ -338,7 +338,7 @@ class ContratoFinanceiroService
                     : (($dataEntregaRef && $dataEntregaRef->isFuture()) ? $dataEntregaRef->toDateString() : now()->addMonths(6)->toDateString());
 
                 \App\Models\ContaReceber::create([
-                    'descricao' => 'Financiamento Bancário - ' . $contrato->numero,
+                    'descricao' => 'Financiamento Bancário',
                     'numero_documento' => $numeroDocumento,
                     'contrato_venda_id' => $contrato->id,
                     'cliente_id' => $contrato->cliente_id,
