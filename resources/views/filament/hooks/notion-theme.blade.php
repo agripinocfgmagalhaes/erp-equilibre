@@ -1,37 +1,43 @@
 <style>
-    /* === NOTION DESIGN SYSTEM PARA FILAMENT V4 === */
+    /* === GEMINI / MATERIAL 3 DESIGN SYSTEM PARA FILAMENT V4 === */
     :root {
-        --notion-bg: #ffffff;
-        --notion-sidebar: #fbfbfa;
-        --notion-surface: #ffffff;
-        --notion-hover: rgba(55, 53, 47, 0.045);
-        --notion-border: rgba(55, 53, 47, 0.09);
-        --notion-text: #37352f;
-        --notion-muted: #787774;
+        --gem-bg: #ffffff;
+        --gem-sidebar: #f0f4f9;
+        --gem-surface: #ffffff;
+        --gem-surface-alt: #f8fafd;
+        --gem-hover: #e8eef6;
+        --gem-active-bg: #d3e3fd;
+        --gem-active-text: #041e49;
+        --gem-border: #e1e3e1;
+        --gem-text: #1f1f1f;
+        --gem-muted: #444746;
     }
 
     .dark {
-        --notion-bg: #191919;
-        --notion-sidebar: #202020;
-        --notion-surface: #202020;
-        --notion-hover: rgba(255, 255, 255, 0.045);
-        --notion-border: rgba(255, 255, 255, 0.08);
-        --notion-text: #d4d4d4;
-        --notion-muted: #9b9a97;
+        --gem-bg: #131314;
+        --gem-sidebar: #1e1f20;
+        --gem-surface: #1e1f20;
+        --gem-surface-alt: #282a2c;
+        --gem-hover: #2d2f31;
+        --gem-active-bg: #004a77;
+        --gem-active-text: #c2e7ff;
+        --gem-border: #333537;
+        --gem-text: #e3e3e3;
+        --gem-muted: #c4c7c5;
     }
 
-    /* 1. Tipografia limpa e editorial */
+    /* 1. Tipografia limpa e números tabulares */
     body.fi-body {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        color: var(--notion-text);
-        background-color: var(--notion-bg) !important;
+        font-family: 'Google Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: var(--gem-text);
+        background-color: var(--gem-bg) !important;
         -webkit-font-smoothing: antialiased;
     }
 
     .fi-header-heading {
-        letter-spacing: -0.025em;
-        font-weight: 700 !important;
-        color: var(--notion-text);
+        letter-spacing: -0.02em;
+        font-weight: 600 !important;
+        color: var(--gem-text);
     }
 
     .fi-ta-cell,
@@ -39,81 +45,97 @@
         font-variant-numeric: tabular-nums;
     }
 
-    /* 2. Sidebar e Topbar com baixo ruído */
+    /* 2. Sidebar e Topbar estilo Gemini */
     .fi-sidebar {
-        background-color: var(--notion-sidebar) !important;
-        border-inline-end: 1px solid var(--notion-border) !important;
+        background-color: var(--gem-sidebar) !important;
+        border-inline-end: 1px solid var(--gem-border) !important;
         box-shadow: none !important;
     }
 
     .fi-topbar > nav {
-        background-color: var(--notion-bg) !important;
-        border-bottom: 1px solid var(--notion-border) !important;
+        background-color: var(--gem-bg) !important;
+        border-bottom: 1px solid var(--gem-border) !important;
         box-shadow: none !important;
     }
 
     .fi-sidebar-item-button {
-        border-radius: 6px !important;
-        transition: background-color 120ms ease;
+        border-radius: 9999px !important;
+        padding-inline: 14px !important;
+        transition: background-color 140ms ease;
     }
 
     .fi-sidebar-item-button:hover {
-        background-color: var(--notion-hover) !important;
+        background-color: var(--gem-hover) !important;
     }
 
     .fi-sidebar-item-active > .fi-sidebar-item-button {
-        background-color: var(--notion-hover) !important;
+        background-color: var(--gem-active-bg) !important;
+        color: var(--gem-active-text) !important;
         font-weight: 600;
     }
 
-    /* 3. Cards, Sections, Tabs e Container da Tabela (flat + borda sutil) */
-    .fi-section,
-    .fi-ta-ctn,
-    .fi-wi-stats-overview-stat,
-    .fi-tabs {
-        background-color: var(--notion-surface) !important;
-        border: 1px solid var(--notion-border) !important;
-        box-shadow: none !important;
-        border-radius: 8px !important;
+    .fi-sidebar-item-active > .fi-sidebar-item-button svg,
+    .fi-sidebar-item-active > .fi-sidebar-item-button span {
+        color: var(--gem-active-text) !important;
     }
 
-    /* 4. Tabelas: divisórias sutis e hover discreto (sem mexer em larguras/scroll) */
+    /* 3. Cards, Sections, Stats e Containers com cantos suaves */
+    .fi-section,
+    .fi-ta-ctn,
+    .fi-wi-stats-overview-stat {
+        background-color: var(--gem-surface) !important;
+        border: 1px solid var(--gem-border) !important;
+        box-shadow: none !important;
+        border-radius: 16px !important;
+    }
+
+    .fi-tabs {
+        background-color: var(--gem-sidebar) !important;
+        border: 1px solid var(--gem-border) !important;
+        box-shadow: none !important;
+        border-radius: 9999px !important;
+        padding: 4px !important;
+    }
+
+    .fi-tabs-item {
+        border-radius: 9999px !important;
+    }
+
+    /* 4. Tabelas limpas (sem mexer em larguras/scroll) */
     .fi-ta-header-ctn,
     .fi-ta-table thead tr {
-        background-color: var(--notion-sidebar) !important;
+        background-color: var(--gem-surface-alt) !important;
     }
 
     .fi-ta-table th {
-        color: var(--notion-muted) !important;
+        color: var(--gem-muted) !important;
         font-weight: 500 !important;
-        border-bottom: 1px solid var(--notion-border) !important;
+        border-bottom: 1px solid var(--gem-border) !important;
     }
 
     .fi-ta-table tbody tr {
-        border-bottom: 1px solid var(--notion-border) !important;
-        transition: background-color 100ms ease;
+        border-bottom: 1px solid var(--gem-border) !important;
+        transition: background-color 120ms ease;
     }
 
     .fi-ta-table tbody tr:hover {
-        background-color: var(--notion-hover) !important;
+        background-color: var(--gem-hover) !important;
     }
 
-    /* 5. Badges com estética pastel/suave estilo Notion */
+    /* 5. Botões, Badges e Inputs arredondados */
+    .fi-btn {
+        border-radius: 9999px !important;
+        box-shadow: none !important;
+    }
+
     .fi-badge {
-        border-radius: 4px !important;
+        border-radius: 9999px !important;
         font-weight: 500 !important;
         box-shadow: none !important;
-        border: 1px solid transparent;
     }
 
-    /* 6. Inputs e botões mais discretos */
     .fi-input-wrp {
+        border-radius: 12px !important;
         box-shadow: none !important;
-        border-radius: 6px !important;
-    }
-
-    .fi-btn {
-        box-shadow: none !important;
-        border-radius: 6px !important;
     }
 </style>
