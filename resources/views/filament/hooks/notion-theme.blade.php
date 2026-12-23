@@ -422,4 +422,63 @@
     .fi-ta-table tbody .fi-ta-text-item-label {
         font-weight: 500 !important;
     }
+
+    /* Destaque nas badges das tabelas */
+    .fi-ta-table .fi-badge {
+        font-weight: 600 !important;
+        padding-inline: 0.55rem !important;
+        padding-block: 0.18rem !important;
+        background-color: color-mix(in srgb, currentColor 12%, transparent) !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .dark .fi-ta-table .fi-badge {
+        background-color: color-mix(in srgb, currentColor 18%, transparent) !important;
+    }
+
+    /* Valores negativos em vermelho nas tabelas */
+    .fi-ta-table .valor-negativo,
+    .fi-ta-table .valor-negativo .fi-ta-text-item-label {
+        color: #dc2626 !important;
+    }
+
+    .dark .fi-ta-table .valor-negativo,
+    .dark .fi-ta-table .valor-negativo .fi-ta-text-item-label {
+        color: #f87171 !important;
+    }
+
+    /* Destaque na aba/item ativo das barras de filtro/contas */
+    .fi-ta-tabs .fi-tabs-item[aria-selected="true"],
+    .fi-ta-tabs .fi-ta-tab-active,
+    .fi-tabs .fi-tabs-item[aria-selected="true"],
+    [role="tablist"] [role="tab"][aria-selected="true"] {
+        background-color: #1e293b !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        border-radius: 0.5rem !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14) !important;
+    }
+
+    .fi-ta-tabs .fi-tabs-item[aria-selected="true"] span,
+    .fi-ta-tabs .fi-ta-tabs-item-badge,
+    [role="tablist"] [role="tab"][aria-selected="true"] span {
+        color: inherit !important;
+    }
+
+    .fi-ta-tabs .fi-tabs-item[aria-selected="true"] .fi-badge {
+        background-color: rgba(255, 255, 255, 0.16) !important;
+        color: #ffffff !important;
+    }
+
+    .dark .fi-ta-tabs .fi-tabs-item[aria-selected="true"],
+    .dark [role="tablist"] [role="tab"][aria-selected="true"] {
+        background-color: #f8fafc !important;
+        color: #0f172a !important;
+    }
+
+    .dark .fi-ta-tabs .fi-tabs-item[aria-selected="true"] .fi-badge {
+        background-color: rgba(15, 23, 42, 0.12) !important;
+        color: #0f172a !important;
+    }
 </style>
