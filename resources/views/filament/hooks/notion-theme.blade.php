@@ -1,9 +1,13 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
     /* === GEMINI / MATERIAL 3 DESIGN SYSTEM PARA FILAMENT V4 === */
     :root {
-        --gem-bg: #ffffff;
-        --gem-sidebar: #f0f4f9;
+        --gem-bg: #f0f4f9;
+        --gem-sidebar: #ffffff;
         --gem-surface: #ffffff;
+        --gem-table-bg: #f9f9f9;
         --gem-surface-alt: #f8fafd;
         --gem-hover: #e8eef6;
         --gem-active-bg: #d3e3fd;
@@ -17,6 +21,7 @@
         --gem-bg: #131314;
         --gem-sidebar: #1e1f20;
         --gem-surface: #1e1f20;
+        --gem-table-bg: #1e1f20;
         --gem-surface-alt: #282a2c;
         --gem-hover: #2d2f31;
         --gem-active-bg: #004a77;
@@ -28,7 +33,7 @@
 
     /* 1. Tipografia limpa e números tabulares */
     body.fi-body {
-        font-family: 'Google Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         color: var(--gem-text);
         background-color: var(--gem-bg) !important;
         -webkit-font-smoothing: antialiased;
@@ -137,5 +142,53 @@
     .fi-input-wrp {
         border-radius: 12px !important;
         box-shadow: none !important;
+    }
+
+    /* Fundo da tabela customizado */
+    .fi-ta-ctn,
+    .fi-ta-table,
+    .fi-ta-table tbody,
+    .fi-ta-table tbody tr {
+        background-color: var(--gem-table-bg) !important;
+    }
+
+    /* Padronizacao de pesos de fonte */
+    body.fi-body {
+        font-weight: 400;
+    }
+
+    .fi-header-heading {
+        font-weight: 600 !important;
+        letter-spacing: -0.02em;
+    }
+
+    .fi-section-header-heading,
+    .fi-wi-stats-overview-stat-value {
+        font-weight: 600 !important;
+    }
+
+    .fi-sidebar-item-label,
+    .fi-tabs-item-label,
+    .fi-ta-table th,
+    .fi-fo-field-wrp-label {
+        font-weight: 500 !important;
+    }
+
+    .fi-sidebar-item-active .fi-sidebar-item-label,
+    .fi-btn-label {
+        font-weight: 600 !important;
+    }
+
+    .fi-ta-table td {
+        font-weight: 400;
+    }
+
+    .fi-ta-table td .font-medium {
+        font-weight: 400 !important;
+    }
+
+    .fi-ta-table td .font-semibold,
+    .fi-ta-table td .font-bold {
+        font-weight: 600 !important;
     }
 </style>
