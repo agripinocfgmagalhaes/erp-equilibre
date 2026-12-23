@@ -557,4 +557,17 @@
             transition: opacity 0.16s ease 0.04s !important;
         }
     }
+
+    /* Oculta badge/numero na sidebar recolhida e exibe ao passar o mouse */
+    @media (min-width: 1024px) {
+        .fi-sidebar:not(:hover) .fi-sidebar-item-badge,
+        .fi-sidebar:not(:hover) .fi-sidebar-item-button .fi-badge {
+            display: none !important;
+        }
+
+        .fi-sidebar:hover .fi-sidebar-item-badge,
+        .fi-sidebar:hover .fi-sidebar-item-button .fi-badge {
+            display: inline-flex !important;
+        }
+    }
 </style>
