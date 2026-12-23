@@ -1,7 +1,5 @@
 <?php
 namespace App\Filament\Resources;
-
-use App\Filament\Actions\VerDossieClienteAction;
 use Filament\Schemas\Schema;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -143,7 +141,6 @@ class LancamentoBancarioResource extends Resource
                 ])->query(fn ($query, array $data) => $query->when($data['data_de'], fn ($q, $v) => $q->whereDate('data', '>=', $v))->when($data['data_ate'], fn ($q, $v) => $q->whereDate('data', '<=', $v)))->columns(2),
             ])
             ->recordActions([
-                VerDossieClienteAction::make()->iconButton(),
                 Action::make('conciliar')->hidden(fn () => ! auth()->user()?->can('Conciliar:LancamentoBancario'))->label('Conciliar')->icon('heroicon-o-link')->color('warning')
                     ->visible(fn (LancamentoBancario $record) => $record->origem === 'extrato_inter' && ! $record->conciliado)
                     ->fillForm(function (LancamentoBancario $record) {
