@@ -29,16 +29,17 @@
         .erp-scale-box { display: none !important; }
     }
 
+    /* Caixa do zoom proporcional à topbar */
     .erp-scale-box {
         display: inline-flex;
         align-items: center;
-        height: 32px;
-        padding: 0 8px;
-        margin-inline: 6px;
-        border-radius: 8px;
+        height: 2rem;
+        padding: 0 0.55rem;
+        margin-inline: 0.35rem;
+        border-radius: 9999px;
         border: 1px solid #cbd5e1;
         background: #ffffff;
-        color: #0f172a;
+        color: #1f1f1f;
         gap: 2px;
     }
     .erp-scale-box:focus-within {
@@ -46,18 +47,18 @@
         box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
     }
     .dark .erp-scale-box {
-        background: #18181b;
-        border-color: #3f3f46;
-        color: #f4f4f5;
+        background: #1e1f20;
+        border-color: #333537;
+        color: #e3e3e3;
     }
     .erp-scale-input {
-        width: 34px;
+        width: 2.3rem;
         border: none !important;
         outline: none !important;
         box-shadow: none !important;
         background: transparent !important;
         color: inherit;
-        font-size: 12px !important;
+        font-size: 0.8rem !important;
         line-height: 1 !important;
         font-weight: 600;
         text-align: right;
@@ -70,22 +71,34 @@
         margin: 0;
     }
     .erp-scale-pct {
-        font-size: 12px !important;
+        font-size: 0.8rem !important;
         line-height: 1 !important;
         font-weight: 600;
         opacity: 0.65;
         user-select: none;
     }
+    /* Abas integradas na barra de pesquisa da tabela */
+    .fi-resource-list-records-page .fi-tabs:not(.fi-modal .fi-tabs):not(form .fi-tabs) {
+        width: fit-content;
+        margin-inline: 0;
+    }
+    .fi-resource-list-records-page .fi-tabs:not(.fi-modal .fi-tabs):not(form .fi-tabs) .fi-tabs-item {
+        padding-inline: 0.7rem !important;
+        padding-block: 0.3rem !important;
+        font-size: 0.8125rem !important;
+    }
 
-    /* Alinha abas de listagem na linha do cabecalho */
     @media (min-width: 1280px) {
         .fi-resource-list-records-page .fi-tabs:not(.fi-modal .fi-tabs):not(form .fi-tabs) {
-            margin-top: -3.35rem;
-            margin-bottom: 0.25rem;
             position: relative;
-            z-index: 10;
-            width: fit-content;
-            margin-inline: auto;
+            z-index: 35 !important;
+            margin-inline-start: 0.85rem;
+            margin-bottom: -3.75rem;
+            transform: translateY(1.45rem);
+            background-color: var(--gem-surface, #ffffff) !important;
+        }
+        .fi-resource-list-records-page .fi-ta-header-toolbar {
+            min-height: 3.5rem;
         }
     }
 </style>
