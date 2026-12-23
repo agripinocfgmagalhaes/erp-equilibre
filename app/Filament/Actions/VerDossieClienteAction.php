@@ -5,6 +5,7 @@ namespace App\Filament\Actions;
 use App\Models\Cliente;
 use App\Models\ContaReceber;
 use App\Models\ContratoVenda;
+use App\Models\LancamentoBancario;
 use App\Models\Unidade;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -14,9 +15,15 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class VerDossieClienteAction
 {
+    /** @var array<int, array{conta: ?ContaReceber, cliente: ?Cliente}> */
+    protected static array $lancamentoCache = [];
+
+    protected static ?Collection $clientesBuscaCache = null;
+
     public static function make(string $name = 'verDossie'): Action
     {
         return Action::make($name)
@@ -31,6 +38,12 @@ class VerDossieClienteAction
             ->visible(function (Model $record): bool {
                 if ($record instanceof ContaReceber) {
                     return (bool) ($record->cliente_id || $record->contrato_venda_id);
+                }
+
+                if ($record instanceof LancamentoBancario) {
+                    $res = self::resolverDeLancamento($record);
+
+                    return (bool) ($res['conta'] || $res['cliente']);
                 }
 
                 return true;
@@ -165,8 +178,72 @@ class VerDossieClienteAction
             });
     }
 
+    /** @return array{conta: ?ContaReceber, cliente: ?Cliente} */
+    protected static function resolverDeLancamento(LancamentoBancario $lanc): array
+    {
+        $id = (int) $lanc->getKey();
+        if (array_key_exists($id, self::$lancamentoCache)) {
+            return self::$lancamentoCache[$id];
+        }
+
+        $conta   = null;
+        $cliente = null;
+
+        if ($lanc->origem === 'conta_receber' && $lanc->origem_id) {
+            $conta   = ContaReceber::find($lanc->origem_id);
+            $cliente = $conta?->cliente ?? $conta?->contratoVenda?->cliente;
+        } elseif ($lanc->tipo === 'entrada' && empty($lanc->transferencia_grupo)) {
+            if ($lanc->conciliado && $lanc->origem_id) {
+                $conta   = ContaReceber::find($lanc->origem_id);
+                $cliente = $conta?->cliente ?? $conta?->contratoVenda?->cliente;
+            }
+
+            if (! $conta && method_exists($lanc, 'identificarContaReceberPorBoleto')) {
+                $conta   = $lanc->identificarContaReceberPorBoleto();
+                $cliente = $conta?->cliente ?? $conta?->contratoVenda?->cliente;
+            }
+
+            if (! $cliente && method_exists($lanc, 'extrairNomeContraparte')) {
+                $nome = $lanc->extrairNomeContraparte();
+                if ($nome && mb_strlen($nome) >= 5) {
+                    $alvo = Str::ascii(mb_strtolower($nome));
+                    self::$clientesBuscaCache ??= Cliente::select('id', 'nome', 'conjuge_nome')->get();
+
+                    $matches = self::$clientesBuscaCache->filter(function ($c) use ($alvo) {
+                        $titular = Str::ascii(mb_strtolower(trim((string) $c->nome)));
+                        if ($titular !== '' && ($titular === $alvo || str_starts_with($titular, $alvo) || str_starts_with($alvo, $titular))) {
+                            return true;
+                        }
+                        $conjuge = Str::ascii(mb_strtolower(trim((string) $c->conjuge_nome)));
+
+                        return $conjuge !== '' && ($conjuge === $alvo || str_starts_with($conjuge, $alvo) || str_starts_with($alvo, $conjuge));
+                    });
+
+                    if ($matches->count() === 1) {
+                        $cliente = Cliente::find($matches->first()->id);
+                    }
+                }
+            }
+        }
+
+        return self::$lancamentoCache[$id] = [
+            'conta'   => $conta,
+            'cliente' => $cliente,
+        ];
+    }
+
     protected static function montarTitulo(Model $record): string
     {
+        if ($record instanceof LancamentoBancario) {
+            $res = self::resolverDeLancamento($record);
+            if ($res['conta']) {
+                return self::montarTitulo($res['conta']);
+            }
+            if ($res['cliente']) {
+                return self::montarTitulo($res['cliente']);
+            }
+        }
+
         if ($record instanceof Cliente) {
             return 'Dossiê — ' . ($record->nome ?: 'Cliente #' . $record->id);
         }
@@ -195,6 +272,16 @@ class VerDossieClienteAction
 
     protected static function montarSubtitulo(Model $record): ?string
     {
+        if ($record instanceof LancamentoBancario) {
+            $res = self::resolverDeLancamento($record);
+            if ($res['conta']) {
+                return self::montarSubtitulo($res['conta']);
+            }
+            if ($res['cliente']) {
+                return self::montarSubtitulo($res['cliente']);
+            }
+        }
+
         $partes = [];
 
         if ($record instanceof ContratoVenda) {
@@ -222,6 +309,23 @@ class VerDossieClienteAction
 
     protected static function resolverEntidades(Model $record): array
     {
+        if ($record instanceof LancamentoBancario) {
+            $res = self::resolverDeLancamento($record);
+            if ($res['conta']) {
+                return self::resolverEntidades($res['conta']);
+            }
+            if ($res['cliente']) {
+                return self::resolverEntidades($res['cliente']);
+            }
+
+            return [
+                'cliente'   => null,
+                'contrato'  => null,
+                'unidade'   => null,
+                'contratos' => collect(),
+            ];
+        }
+
         $cliente   = null;
         $contrato  = null;
         $unidade   = null;
@@ -296,7 +400,6 @@ class VerDossieClienteAction
         $unidade   = $ent['unidade'];
         $contratos = $ent['contratos'];
 
-        // Busca Contas a Receber do contrato + títulos legados do mesmo cliente sem contrato_venda_id
         $contasQuery = ContaReceber::with(['planoConta', 'contaBancaria', 'projeto'])
             ->orderBy('data_vencimento')
             ->orderBy('id');
