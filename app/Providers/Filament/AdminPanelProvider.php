@@ -66,6 +66,15 @@ class AdminPanelProvider extends PanelProvider
             )
             ->plugin(StickyTableHeaderPlugin::make())
             ->plugin(ResizedColumnPlugin::make())
+            ->maxContentWidth(\Filament\Support\Enums\Width::Full)
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::HEAD_END,
+                fn (): string => view('filament.hooks.density-styles')->render(),
+            )
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): string => view('filament.hooks.density-switcher')->render(),
+            )
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
