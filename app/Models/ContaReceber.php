@@ -30,6 +30,13 @@ class ContaReceber extends Model
     }
     protected static function booted(): void
     {
+        if (\Illuminate\Support\Facades\Cache::add('sync_contas_receber_vencidas_' . now()->toDateString(), true, now()->endOfDay())) {
+            \Illuminate\Support\Facades\DB::table('contas_receber')
+                ->where('status', 'aberto')
+                ->whereDate('data_vencimento', '<', now()->toDateString())
+                ->update(['status' => 'vencido', 'updated_at' => now()]);
+        }
+
         static::saving(function (ContaReceber $conta) {
             if ($conta->status === 'cancelado') {
                 return;
