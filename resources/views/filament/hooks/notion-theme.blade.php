@@ -270,4 +270,45 @@
     .dark ::-webkit-scrollbar-thumb:hover {
         background-color: #5a5d61;
     }
+
+    /* Barra de rolagem da tabela oculta ate hover */
+    .fi-ta-content,
+    .fi-ta-ctn {
+        scrollbar-color: transparent transparent !important;
+    }
+
+    .fi-ta-content:hover,
+    .fi-ta-ctn:hover {
+        scrollbar-color: #c4c4c4 transparent !important;
+    }
+
+    .dark .fi-ta-content:hover,
+    .dark .fi-ta-ctn:hover {
+        scrollbar-color: #3f4144 transparent !important;
+    }
+
+    .fi-ta-content::-webkit-scrollbar-thumb,
+    .fi-ta-ctn::-webkit-scrollbar-thumb {
+        background-color: transparent !important;
+    }
+
+    .fi-ta-content:hover::-webkit-scrollbar-thumb,
+    .fi-ta-ctn:hover::-webkit-scrollbar-thumb {
+        background-color: #c4c4c4 !important;
+    }
+
+    .fi-ta-content:hover::-webkit-scrollbar-thumb:hover,
+    .fi-ta-ctn:hover::-webkit-scrollbar-thumb:hover {
+        background-color: #9e9e9e !important;
+    }
+
+    .dark .fi-ta-content:hover::-webkit-scrollbar-thumb,
+    .dark .fi-ta-ctn:hover::-webkit-scrollbar-thumb {
+        background-color: #3f4144 !important;
+    }
+
+    .dark .fi-ta-content:hover::-webkit-scrollbar-thumb:hover,
+    .dark .fi-ta-ctn:hover::-webkit-scrollbar-thumb:hover {
+        background-color: #5a5d61 !important;
+    }
 </style>
