@@ -7,8 +7,8 @@
         --gem-bg: #ffffff;
         --gem-sidebar: #ffffff;
         --gem-surface: #ffffff;
-        --gem-table-bg: #f7f7f7;
-        --gem-surface-alt: #f1f1f1;
+        --gem-table-bg: #fcfcfc;
+        --gem-surface-alt: #f4f4f5;
         --gem-hover: #efefef;
         --gem-active-bg: #d3e3fd;
         --gem-active-text: #041e49;
@@ -184,7 +184,7 @@
     }
 
     .fi-ta-table td .font-medium {
-        font-weight: 400 !important;
+        font-weight: 500 !important;
     }
 
     .fi-ta-table td .font-semibold,
@@ -310,5 +310,116 @@
     .dark .fi-ta-content:hover::-webkit-scrollbar-thumb:hover,
     .dark .fi-ta-ctn:hover::-webkit-scrollbar-thumb:hover {
         background-color: #5a5d61 !important;
+    }
+
+    /* Destaque para caixas de texto (textarea) */
+    .fi-input-wrp:has(textarea),
+    textarea.fi-fo-textarea,
+    .fi-fo-textarea {
+        background-color: #f7f7f7 !important;
+        border: 1.5px solid #cbd5e1 !important;
+        border-radius: 0.75rem !important;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+
+    .fi-input-wrp:has(textarea) textarea {
+        background-color: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0.75rem 1rem !important;
+    }
+
+    .fi-input-wrp:has(textarea):focus-within,
+    textarea.fi-fo-textarea:focus {
+        background-color: #ffffff !important;
+        border-color: #3b82f6 !important;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+    }
+
+    .dark .fi-input-wrp:has(textarea),
+    .dark textarea.fi-fo-textarea,
+    .dark .fi-fo-textarea {
+        background-color: #1e1f20 !important;
+        border-color: #3f4144 !important;
+    }
+
+    .dark .fi-input-wrp:has(textarea):focus-within,
+    .dark textarea.fi-fo-textarea:focus {
+        background-color: #242628 !important;
+        border-color: #60a5fa !important;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2) !important;
+    }
+
+    /* Contraste nos campos de formulario */
+    .fi-input-wrp {
+        background-color: #f8f8f8 !important;
+        border: 1px solid #d4d4d8 !important;
+        box-shadow: none !important;
+    }
+
+    .fi-input-wrp:focus-within {
+        background-color: #ffffff !important;
+        border-color: #3b82f6 !important;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12) !important;
+    }
+
+    .dark .fi-input-wrp {
+        background-color: #1e1f20 !important;
+        border-color: #3f4144 !important;
+    }
+
+    .dark .fi-input-wrp:focus-within {
+        background-color: #242628 !important;
+        border-color: #60a5fa !important;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.18) !important;
+    }
+
+    /* Linhas horizontais discretas nas tabelas */
+    .fi-ta-table thead th {
+        border-bottom: 1px solid #e4e4e7 !important;
+    }
+
+    .fi-ta-table tbody td {
+        border-bottom: 1px solid #ededed !important;
+    }
+
+    .fi-ta-table tbody tr:last-child td {
+        border-bottom: none !important;
+    }
+
+    .dark .fi-ta-table thead th {
+        border-bottom: 1px solid #323437 !important;
+    }
+
+    .dark .fi-ta-table tbody td {
+        border-bottom: 1px solid #262729 !important;
+    }
+
+    /* Fonte mais escura nas tabelas */
+    .fi-ta-table tbody td,
+    .fi-ta-table .fi-ta-text-item-label {
+        color: #18181b !important;
+    }
+
+    .fi-ta-table thead th,
+    .fi-ta-table .fi-ta-header-cell-label {
+        color: #3f3f46 !important;
+    }
+
+    .dark .fi-ta-table tbody td,
+    .dark .fi-ta-table .fi-ta-text-item-label {
+        color: #f4f4f5 !important;
+    }
+
+    .dark .fi-ta-table thead th,
+    .dark .fi-ta-table .fi-ta-header-cell-label {
+        color: #d4d4d8 !important;
+    }
+
+    /* Remove negrito das celulas de texto da tabela */
+    .fi-ta-table tbody .fi-ta-text-item,
+    .fi-ta-table tbody .fi-ta-text-item-label {
+        font-weight: 500 !important;
     }
 </style>
