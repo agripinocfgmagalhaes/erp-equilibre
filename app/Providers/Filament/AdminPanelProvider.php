@@ -66,6 +66,18 @@ class AdminPanelProvider extends PanelProvider
             )
             ->plugin(StickyTableHeaderPlugin::make())
             ->plugin(ResizedColumnPlugin::make())
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::HEAD_END,
+                fn (): string => view('filament.hooks.zoom-styles')->render(),
+            )
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): string => view('filament.hooks.zoom-switcher')->render(),
+            )
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::HEAD_END,
+                fn (): string => view('filament.hooks.notion-theme')->render(),
+            )
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
