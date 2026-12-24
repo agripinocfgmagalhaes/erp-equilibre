@@ -481,4 +481,56 @@
         background-color: rgba(15, 23, 42, 0.12) !important;
         color: #0f172a !important;
     }
+
+    /* Destaque aba ativa nas barras de abas */
+    .fi-tabs .fi-tabs-item.fi-active,
+    .fi-tabs .fi-tabs-item[aria-selected="true"],
+    .fi-tabs .fi-tabs-item[data-active] {
+        background-color: #0f172a !important;
+        color: #ffffff !important;
+        border-radius: 9999px !important;
+    }
+
+    .fi-tabs .fi-tabs-item.fi-active *,
+    .fi-tabs .fi-tabs-item[aria-selected="true"] *,
+    .fi-tabs .fi-tabs-item[data-active] * {
+        color: #ffffff !important;
+    }
+
+    .fi-tabs .fi-tabs-item.fi-active .fi-badge,
+    .fi-tabs .fi-tabs-item[aria-selected="true"] .fi-badge,
+    .fi-tabs .fi-tabs-item[data-active] .fi-badge {
+        background-color: rgba(255, 255, 255, 0.2) !important;
+        color: #ffffff !important;
+    }
 </style>
+
+
+<script>
+    /* Sidebar hover nativo Filament */
+    (function () {
+        let closeTimer = null;
+
+        function bindSidebarHover() {
+            const sidebar = document.querySelector('.fi-sidebar');
+            if (!sidebar || sidebar.dataset.hoverBound === '1') return;
+            sidebar.dataset.hoverBound = '1';
+
+            sidebar.addEventListener('mouseenter', () => {
+                if (window.innerWidth < 1024 || !window.Alpine?.store('sidebar')) return;
+                clearTimeout(closeTimer);
+                window.Alpine.store('sidebar').open();
+            });
+
+            sidebar.addEventListener('mouseleave', () => {
+                if (window.innerWidth < 1024 || !window.Alpine?.store('sidebar')) return;
+                closeTimer = setTimeout(() => {
+                    window.Alpine.store('sidebar').close();
+                }, 150);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', bindSidebarHover);
+        document.addEventListener('livewire:navigated', bindSidebarHover);
+    })();
+</script>
