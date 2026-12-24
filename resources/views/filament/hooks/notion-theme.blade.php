@@ -486,7 +486,7 @@
     .fi-tabs .fi-tabs-item.fi-active,
     .fi-tabs .fi-tabs-item[aria-selected="true"],
     .fi-tabs .fi-tabs-item[data-active] {
-        background-color: #0f172a !important;
+        background-color: #475569 !important;
         color: #ffffff !important;
         border-radius: 9999px !important;
     }

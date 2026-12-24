@@ -12,6 +12,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void {}
     public function boot(): void
     {
+        \Filament\Tables\Columns\Column::configureUsing(
+            fn (\Filament\Tables\Columns\Column $column) => $column->toggleable()
+        );
         ContaPagar::observe(ContaPagarObserver::class);
         ContaReceber::observe(ContaReceberObserver::class);
 

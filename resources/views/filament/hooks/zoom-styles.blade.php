@@ -94,7 +94,7 @@
             z-index: 35 !important;
             margin-inline-start: 0.85rem;
             margin-bottom: -3.75rem;
-            transform: translateY(1.45rem);
+            transform: translateY(2.1rem);
             background-color: var(--gem-surface, #ffffff) !important;
         }
         .fi-resource-list-records-page .fi-ta-header-toolbar {

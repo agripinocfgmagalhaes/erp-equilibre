@@ -27,7 +27,7 @@ class DossieClienteView extends Component
     public string $editContaBancariaId = '';
     public string $editObservacoes = '';
 
-    protected string $filterQueryKey = 'tableFilters';
+    protected string $filterQueryKey = 'filters';
 
     public function mount(string $modelClass, int $modelId): void
     {
