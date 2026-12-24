@@ -37,6 +37,8 @@ use Filament\Tables\Table;
 class ContaReceberResource extends Resource
 {
     protected static ?string $model = ContaReceber::class;
+    protected static ?string $modelLabel = 'Conta a Receber';
+    protected static ?string $pluralModelLabel = 'Contas a Receber';
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-arrow-down-circle';
     protected static ?string $navigationLabel = 'Contas a Receber';
     protected static string | \UnitEnum | null $navigationGroup = 'Financeiro';
@@ -338,7 +340,12 @@ Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-doc
             TextColumn::make('cliente.nome')->sortable()->label('Cliente')->searchable()->placeholder('—'),
             TextColumn::make('descricao')->sortable()->label('Descrição')->searchable()->weight('medium')->limit(40),
             TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->weight('semibold')->sortable()->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
-            TextColumn::make('valor_recebido')->label('Recebido')->money('BRL')->alignEnd()->sortable()->toggleable()
+            TextColumn::make('valor_recebido')->label('Recebido')->alignEnd()->sortable()->toggleable()->placeholder('—')
+                ->formatStateUsing(fn ($state): string => (float) $state > 0
+                    ? 'R$ ' . number_format((float) $state, 2, ',', '.')
+                    : '—'
+                )
+                ->color(fn ($state): ?string => (float) $state > 0 ? null : 'gray')
                 ->description(fn (ContaReceber $record): ?string => (float) $record->juros_multa > 0
                     ? '+ R$ ' . number_format((float) $record->juros_multa, 2, ',', '.') . ' j/m'
                     : null

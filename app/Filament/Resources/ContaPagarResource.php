@@ -35,6 +35,8 @@ use Filament\Tables\Table;
 class ContaPagarResource extends Resource
 {
     protected static ?string $model = ContaPagar::class;
+    protected static ?string $modelLabel = 'Conta a Pagar';
+    protected static ?string $pluralModelLabel = 'Contas a Pagar';
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-arrow-up-circle';
     protected static ?string $navigationLabel = 'Contas a Pagar';
     protected static string | \UnitEnum | null $navigationGroup = 'Financeiro';
