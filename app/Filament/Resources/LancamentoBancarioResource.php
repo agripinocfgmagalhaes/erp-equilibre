@@ -29,8 +29,10 @@ use Illuminate\Database\Eloquent\Builder;
 class LancamentoBancarioResource extends Resource
 {
     protected static ?string $model = LancamentoBancario::class;
+    protected static ?string $modelLabel = 'Lançamento Bancário';
+    protected static ?string $pluralModelLabel = 'Conciliação Bancária';
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-banknotes';
-    protected static ?string $navigationLabel = 'Extrato Bancário';
+    protected static ?string $navigationLabel = 'Conciliação Bancária';
     protected static string | \UnitEnum | null $navigationGroup = 'Financeiro';
     protected static ?int $navigationSort = 3;
     protected static ?string $slug = 'extrato-bancario';
@@ -47,22 +49,24 @@ class LancamentoBancarioResource extends Resource
     }
     public static function table(Table $table): Table
     {
-        $saldosPorContaEData = LancamentoBancario::query()
+        $saldosPorContaEData = [];
+        $saldosPorLancamento = [];
+        LancamentoBancario::query()
             ->whereIn('origem', ['extrato_inter', 'manual', 'transferencia'])
             ->orderBy('conta_bancaria_id')->orderBy('data')->orderBy('id')
             ->get()
             ->groupBy('conta_bancaria_id')
-            ->flatMap(function ($lancamentos, $contaId) {
+            ->each(function ($lancamentos, $contaId) use (&$saldosPorContaEData, &$saldosPorLancamento) {
                 $acumulado = (float) (ContaBancaria::find($contaId)?->saldo_inicial ?? 0);
-                $porDia = [];
                 foreach ($lancamentos as $l) {
                     $acumulado += $l->tipo === 'entrada' ? (float) $l->valor : -(float) $l->valor;
-                    $porDia[$contaId.'|'.$l->data->toDateString()] = $acumulado;
+                    $saldosPorContaEData[$contaId.'|'.$l->data->toDateString()] = $acumulado;
+                    $saldosPorLancamento[$l->id] = $acumulado;
                 }
-                return $porDia;
-            })->toArray();
+            });
         return $table->modifyQueryUsing(fn (Builder $query) => $query->with('contaBancaria')->whereIn('origem', ['extrato_inter', 'manual', 'transferencia']))
             ->columns([
+                TextColumn::make('data')->label('Data')->date('d/m/Y')->sortable(),
                 TextColumn::make('contaBancaria.nome')->label('Conta')->sortable(),
                 TextColumn::make('descricao')->sortable()->label('Descrição')->limit(65)
                     ->searchable(query: function (\Illuminate\Database\Eloquent\Builder $query, string $search): \Illuminate\Database\Eloquent\Builder {
@@ -111,7 +115,8 @@ class LancamentoBancarioResource extends Resource
                 TextColumn::make('tipo')->sortable()->label('Tipo')->badge()
                     ->colors(['success' => 'entrada', 'danger' => 'saida'])
                     ->formatStateUsing(fn ($state) => $state === 'entrada' ? '▲ Entrada' : '▼ Saída'),
-                TextColumn::make('valor')->label('Valor')->money('BRL')->alignEnd()->sortable()->color(fn ($record) => $record->tipo === 'entrada' ? 'success' : 'danger')
+                TextColumn::make('valor')->label('Valor')->alignEnd()->sortable()->color(fn ($record) => $record->tipo === 'entrada' ? 'success' : 'danger')
+                    ->formatStateUsing(fn ($state, $record) => $record->tipo === 'saida' ? '(R$ '.number_format(abs((float) $state), 2, ',', '.').')' : 'R$ '.number_format((float) $state, 2, ',', '.'))
                     ->summarize(
                         Summarizer::make()->label('Saldo do dia')
                             ->using(function ($query) use ($saldosPorContaEData) {
@@ -121,14 +126,21 @@ class LancamentoBancarioResource extends Resource
                                 $key = $first->conta_bancaria_id.'|'.$dataStr;
                                 return $saldosPorContaEData[$key] ?? 0;
                             })
-                            ->formatStateUsing(fn ($state) => 'R$ '.number_format((float) $state, 2, ',', '.'))
+                            ->formatStateUsing(fn ($state) => (float) $state < 0 ? '(R$ '.number_format(abs((float) $state), 2, ',', '.').')' : 'R$ '.number_format((float) $state, 2, ',', '.'))
                     ),
+                TextColumn::make('saldo_do_dia')
+                    ->label('Saldo')
+                    ->alignEnd()
+                    ->state(fn ($record) => $saldosPorLancamento[$record->id] ?? 0)
+                    ->formatStateUsing(fn ($state) => (float) $state < 0 ? '(R$ '.number_format(abs((float) $state), 2, ',', '.').')' : 'R$ '.number_format((float) $state, 2, ',', '.'))
+                    ->color(fn ($state) => (float) $state < 0 ? 'danger' : 'gray'),
             ])
             ->groups([
                 Group::make('data')->label('Data')
                     ->getTitleFromRecordUsing(fn ($record) => $record->data->format('d/m/Y'))
                     ->orderQueryUsing(fn ($query) => $query->orderBy('data', 'desc')),
             ])
+            
             ->defaultGroup('data')
             ->groupingDirectionSettingHidden()
             ->filters([
@@ -420,16 +432,7 @@ class LancamentoBancarioResource extends Resource
             ])
             ->toolbarActions([])->defaultSort('data', 'desc')->dragReorderableColumns()->stickableColumns();
     }
-    public static function getNavigationBadge(): ?string
-    {
-        $n = static::getModel()::where('origem', 'extrato_inter')->where('conciliado', false)->count();
-        return $n ? (string) $n : null;
-    }
 
-    public static function getNavigationBadgeColor(): ?string
-    {
-        return 'warning';
-    }
 
     /** Candidatos so da empresa do lancamento: ignora titulos de OUTRA conta Inter; titulos sem conta valem so para a conta padrao. */
     public static function escopoConta(LancamentoBancario $r): \Closure
