@@ -18,7 +18,9 @@ class PlanilhaSyncController extends Controller
             return response()->json(['erro' => 'unauthorized'], 401);
         }
 
-        $desde = $request->query('desde'); // opcional: YYYY-MM-DD (filtra por updated_at)
+        $desde   = $request->query('desde'); // opcional: YYYY-MM-DD (filtra por updated_at)
+        $empresa = Str::ascii(mb_strtolower((string) $request->query('empresa', 'equilibre')));
+        $apenasMivicon = in_array($empresa, ['mivicon', 'sr_mivicon', 'srmivicon'], true);
 
         $query = ContaReceber::with(['projeto', 'planoConta', 'cliente', 'contaBancaria'])
             ->when($desde, fn ($q) => $q->whereDate('updated_at', '>=', $desde))
@@ -26,13 +28,15 @@ class PlanilhaSyncController extends Controller
             ->orderBy('id');
 
         $itens = $query->get()
-            ->filter(function ($c) {
+            ->filter(function ($c) use ($apenasMivicon) {
                 $proj  = Str::ascii(mb_strtolower((string) ($c->projeto?->nome ?? '')));
                 $conta = Str::ascii(mb_strtolower((string) ($c->contaBancaria?->nome ?? '')));
 
-                return ! str_contains($proj, 'mivicon')
-                    && ! str_contains($proj, 'solar do atlantico')
-                    && ! str_contains($conta, 'mivicon');
+                $isMivicon = str_contains($proj, 'mivicon')
+                    || str_contains($proj, 'solar do atlantico')
+                    || str_contains($conta, 'mivicon');
+
+                return $apenasMivicon ? $isMivicon : ! $isMivicon;
             })
             ->flatMap(function ($c) {
                 $base = [
@@ -41,7 +45,7 @@ class PlanilhaSyncController extends Controller
                     'projeto'         => (string) ($c->projeto?->nome ?? ''),
                     'plano_contas'    => (string) ($c->planoConta?->nome ?? ''),
                     'cliente'         => (string) ($c->cliente?->nome ?? ''),
-                    'conta'           => (string) ($c->contaBancaria?->nome ?? ''),
+                    'conta'           => trim((string) ($c->contaBancaria?->nome ?? '')),
                     'boletos'         => (string) ($c->inter_nosso_numero ?? ''),
                 ];
 
