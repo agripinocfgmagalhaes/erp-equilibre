@@ -12,8 +12,13 @@ Schedule::command('financeiro:importar-extrato')
     ->hourly()
     ->withoutOverlapping()
     ->before(function () {
+        $log = storage_path('logs/extrato-cron.log');
+        if (file_exists($log) && filesize($log) > 512 * 1024) {
+            $lines = file($log);
+            file_put_contents($log, implode('', array_slice($lines, -500)));
+        }
         file_put_contents(
-            storage_path('logs/extrato-cron.log'),
+            $log,
             "\n=== " . now('America/Fortaleza')->format('Y-m-d H:i:s') . " ===\n",
             FILE_APPEND
         );
