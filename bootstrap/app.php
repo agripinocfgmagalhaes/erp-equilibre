@@ -14,6 +14,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->validateCsrfTokens(except: [
             'webhooks/inter/cobranca',
+            'webhooks/inter/cobranca/*',
+            'webhooks/assinafy',
+            'webhooks/assinafy/*',
+            'integracoes/assinafy/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

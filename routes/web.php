@@ -49,3 +49,14 @@ Route::get('/download/unidades-template', function () {
 
 // Sync Pull de Entradas para Google Sheets
 Route::get('/planilha/entradas', [\App\Http\Controllers\PlanilhaSyncController::class, 'entradas']);
+
+// Integração Assinafy (Monitoramento de Assinaturas + Ponte GAS)
+Route::post('/webhooks/assinafy/{token?}', [\App\Http\Controllers\AssinafyWebhookController::class, 'receber'])
+    ->name('webhook.assinafy')
+    ->middleware('throttle:120,1');
+Route::post('/integracoes/assinafy/enviar', [\App\Http\Controllers\AssinafyBridgeController::class, 'receberDoGas'])
+    ->name('assinafy.bridge.enviar')
+    ->middleware('throttle:60,1');
+Route::get('/assinafy/documentos/{documento}/download/{versao?}', [\App\Http\Controllers\AssinafyBridgeController::class, 'download'])
+    ->name('assinafy.documento.download')
+    ->middleware('auth');
