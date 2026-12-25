@@ -91,7 +91,7 @@ class AssinafyEnvio extends Model
         if ($fone === '') {
             return null;
         }
-        if (strlen($fone) === 10 \vert{}\vert{} strlen($fone) === 11) {
+        if (strlen($fone) === 10 || strlen($fone) === 11) {
             $fone = '55' .$fone;
         }
 
