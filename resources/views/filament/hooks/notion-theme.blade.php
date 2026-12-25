@@ -503,6 +503,18 @@
         background-color: rgba(255, 255, 255, 0.2) !important;
         color: #ffffff !important;
     }
+
+    /* Acoes em lote a direita na toolbar da tabela */
+    .fi-ta-header-toolbar {
+        justify-content: flex-end !important;
+    }
+
+    .fi-ta-header-toolbar > .fi-ta-actions {
+        order: 99 !important;
+        margin-inline-start: 0.5rem !important;
+        position: relative !important;
+        z-index: 30 !important;
+    }
 </style>
 
 
