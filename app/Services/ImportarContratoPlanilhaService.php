@@ -43,6 +43,18 @@ class ImportarContratoPlanilhaService
         return $this->money(str_replace('%', '', $v));
     }
 
+    private function tryDate(string $v): ?string
+    {
+        $v = trim($v);
+        if ($v === '') return null;
+        try {
+            $dt = Carbon::createFromFormat('d/m/Y', $v);
+            return ($dt && $dt->format('d/m/Y') === $v) ? $dt->toDateString() : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     private function date(string $v): ?string
     {
         $v = trim($v);
@@ -189,7 +201,11 @@ class ImportarContratoPlanilhaService
                 'observacoes' => $observacoes ?: null,
             ]);
 
-            // Balões (até 3)
+            // Balões (até 3): qualquer vencimento que não seja data válida recebe a data de referência do financiamento
+            $dataFinanciamento = $contrato->data_entrega_prevista
+                ?? $contrato->data_primeira_parcela
+                ?? $contrato->data_contrato;
+
             foreach ([1, 2, 3] as $n) {
                 $brutoBalao = $get("balao{$n}");
                 $valorBalao = $this->money($brutoBalao);
@@ -199,10 +215,12 @@ class ImportarContratoPlanilhaService
                     }
                     continue;
                 }
-                $vencBalao = $this->date($get("venc_balao{$n}"));
+
+                $vencBalao = $this->tryDate($get("venc_balao{$n}")) ?? $dataFinanciamento;
                 if (!$vencBalao) {
-                    throw new InvalidArgumentException("Balão {$n} tem valor mas está sem data de vencimento na planilha.");
+                    throw new InvalidArgumentException("Balão {$n} tem valor mas está sem data de vencimento e sem data de referência na planilha.");
                 }
+
                 Balao::create([
                     'contrato_venda_id' => $contrato->id,
                     'ordem' => $n,
