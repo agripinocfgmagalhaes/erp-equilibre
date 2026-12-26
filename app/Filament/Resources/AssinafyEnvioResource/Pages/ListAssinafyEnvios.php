@@ -21,7 +21,7 @@ class ListAssinafyEnvios extends ListRecords
             'em_andamento' => Tab::make('Em Andamento')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('status', ['enviado', 'visualizado', 'parcial', 'aguardando_construtora']))
                 ->badge(fn (): ?int => AssinafyEnvio::whereIn('status', ['enviado', 'visualizado', 'parcial', 'aguardando_construtora'])->count() ?: null)
-                ->badgeColor('warning'),
+                ->badgeColor('danger'),
 
             'aguardando_construtora' => Tab::make('Aguardando Construtora')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', 'aguardando_construtora'))
@@ -36,7 +36,7 @@ class ListAssinafyEnvios extends ListRecords
             'pronto_importar' => Tab::make('Pronto p/ Importar')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', 'assinado')->whereNull('contrato_venda_id'))
                 ->badge(fn (): ?int => AssinafyEnvio::where('status', 'assinado')->whereNull('contrato_venda_id')->count() ?: null)
-                ->badgeColor('success'),
+                ->badgeColor('info'),
 
             'importados' => Tab::make('Importados')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereNotNull('contrato_venda_id')),
