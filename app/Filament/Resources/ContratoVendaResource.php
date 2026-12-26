@@ -38,6 +38,9 @@ use Filament\Tables\Table;
 class ContratoVendaResource extends Resource
 {
     protected static ?string $model = ContratoVenda::class;
+    protected static ?string $modelLabel = 'Contrato de Venda';
+    protected static ?string $pluralModelLabel = 'Contratos de Venda';
+    protected static bool $hasTitleCaseModelLabel = false;
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-document-text';
     protected static ?string $navigationLabel = 'Contratos de Venda';
     protected static string | \UnitEnum | null $navigationGroup = 'Vendas';
