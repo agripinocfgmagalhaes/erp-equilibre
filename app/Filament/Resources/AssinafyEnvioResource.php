@@ -40,7 +40,7 @@ class AssinafyEnvioResource extends Resource
 
     public static function getNavigationBadgeColor(): ?string
     {
-        return 'warning';
+        return 'danger';
     }
 
     public static function form(Schema $schema): Schema
@@ -93,10 +93,8 @@ class AssinafyEnvioResource extends Resource
                     ->formatStateUsing(fn (AssinafyEnvio $r) => $r->statusLabel())
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
-                        'assinado' => 'success',
-                        'visualizado', 'parcial', 'aguardando_construtora' => 'info',
-                        'enviado' => 'warning',
-                        'recusado', 'erro' => 'danger',
+                        'assinado' => 'info',
+                        'enviado', 'visualizado', 'parcial', 'aguardando_construtora', 'recusado', 'erro' => 'danger',
                         default => 'gray',
                     }),
 
