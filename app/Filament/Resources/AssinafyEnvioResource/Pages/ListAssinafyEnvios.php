@@ -18,10 +18,15 @@ class ListAssinafyEnvios extends ListRecords
     public function getTabs(): array
     {
         return [
-            'aguardando_cliente' => Tab::make('Aguardando Cliente')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('status', ['enviado', 'visualizado', 'parcial']))
-                ->badge(fn (): ?int => AssinafyEnvio::whereIn('status', ['enviado', 'visualizado', 'parcial'])->count() ?: null)
+            'em_andamento' => Tab::make('Em Andamento')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('status', ['enviado', 'visualizado', 'parcial', 'aguardando_construtora']))
+                ->badge(fn (): ?int => AssinafyEnvio::whereIn('status', ['enviado', 'visualizado', 'parcial', 'aguardando_construtora'])->count() ?: null)
                 ->badgeColor('warning'),
+
+            'aguardando_construtora' => Tab::make('Aguardando Construtora')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', 'aguardando_construtora'))
+                ->badge(fn (): ?int => AssinafyEnvio::where('status', 'aguardando_construtora')->count() ?: null)
+                ->badgeColor('danger'),
 
             'visualizou' => Tab::make('Visualizou s/ Assinar')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', 'visualizado'))

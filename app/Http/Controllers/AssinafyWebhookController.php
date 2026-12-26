@@ -55,7 +55,8 @@ class AssinafyWebhookController extends Controller
         }
 
         $signerEmail = mb_strtolower(trim((string) (
-            $payload['signer']['email']
+            $payload['subject']['email']
+            ?? $payload['signer']['email']
             ?? $payload['data']['signer']['email']
             ?? $payload['object']['signer']['email']
             ?? ''

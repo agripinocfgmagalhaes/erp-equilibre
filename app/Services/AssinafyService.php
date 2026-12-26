@@ -330,8 +330,11 @@ class AssinafyService
                     }
                     $email = mb_strtolower(trim((string) ($as['email'] ?? $as['signer']['email'] ?? '')));
                     $stSig = mb_strtolower((string) ($as['status'] ?? $as['assignment_status'] ?? ''));
-                    $signedAt = $as['signed_at'] ?? null;
-                    $viewedAt = $as['viewed_at'] ?? null;
+                    $completed = ! empty($as['completed']);
+                    $openedNotif = collect($as['notification_history'] ?? [])
+                        ->contains(fn ($n) => mb_strtolower((string) ($n['status'] ?? '')) === 'opened');
+                    $signedAt = $as['signed_at'] ?? ($completed ? now()->toIso8601String() : null);
+                    $viewedAt = $as['viewed_at'] ?? (($completed || ! empty($as['has_accepted_terms']) || $openedNotif) ? now()->toIso8601String() : null);
                     $rejectedAt = $as['rejected_at'] ?? $as['declined_at'] ?? null;
 
                     $ehConstrutora = ($email !== '' && $email === $emailConstrutora);
