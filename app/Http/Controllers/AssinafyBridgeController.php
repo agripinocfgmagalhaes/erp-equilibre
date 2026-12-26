@@ -43,38 +43,111 @@ class AssinafyBridgeController extends Controller
             'documentos.*.pdf_base64' => ['required', 'string'],
         ]);
 
-        $envio = AssinafyEnvio::create([
-            'empreendimento' => $dados['empreendimento'],
-            'unidade' => $dados['unidade'],
-            'cliente_nome' => $dados['cliente_nome'],
-            'cliente_cpf' => $dados['cliente_cpf'] ?? null,
-            'cliente_email' => $dados['cliente_email'],
-            'cliente_whatsapp' => $dados['cliente_whatsapp'] ?? null,
-            'conjuge_nome' => $dados['conjuge_nome'] ?? null,
-            'conjuge_email' => $dados['conjuge_email'] ?? null,
-            'modo_envio' => $dados['modo_envio'] ?? config('assinafy.modo_padrao', 'separado'),
-            'status' => 'rascunho',
-            'linha_planilha' => $dados['linha_planilha'] ?? null,
-            'observacoes' => $dados['observacoes'] ?? null,
-        ]);
-
+        $documentosDecodificados = [];
         foreach ($dados['documentos'] as $idx => $docData) {
             $binario = base64_decode($docData['pdf_base64'], true);
             if ($binario === false || strlen($binario) < 100) {
                 return response()->json(['status' => 'erro', 'mensagem' => "PDF inválido em documentos.{$idx}."], 422);
             }
-
-            $slugTipo = Str::slug($docData['tipo'], '_');
-            $path = "assinafy/{$envio->id}/{$slugTipo}_original_" . ($idx + 1) . '.pdf';
-            Storage::disk('local')->put($path, $binario);
-
-            AssinafyDocumento::create([
-                'assinafy_envio_id' => $envio->id,
+            $documentosDecodificados[] = [
                 'tipo' => $docData['tipo'],
                 'nome_arquivo' => $docData['nome_arquivo'],
-                'status' => 'pendente',
-                'pdf_original_path' => $path,
+                'binario' => $binario,
+            ];
+        }
+
+        $emailNorm = mb_strtolower(trim($dados['cliente_email']));
+        $existente = AssinafyEnvio::with('documentos')
+            ->where('empreendimento', $dados['empreendimento'])
+            ->where('unidade', $dados['unidade'])
+            ->whereRaw('LOWER(cliente_email) = ?', [$emailNorm])
+            ->whereNotIn('status', ['cancelado', 'recusado'])
+            ->latest('id')
+            ->first();
+
+        if ($existente && ! in_array($existente->status, ['rascunho', 'pendente', 'erro'], true)) {
+            return response()->json([
+                'status' => 'duplicado',
+                'envio_id' => $existente->id,
+                'status_envio' => $existente->status,
+                'mensagem' => "Já existe um envio ativo (#{$existente->id}, status: {$existente->status}) para {$dados['empreendimento']} - Unidade {$dados['unidade']}.",
+            ], 409);
+        }
+
+        if ($existente) {
+            $conjugeAtual = mb_strtolower(trim((string) ($existente->conjuge_email ?? '')));
+            $conjugeNovo = mb_strtolower(trim((string) ($dados['conjuge_email'] ?? '')));
+
+            $updatesEnvio = [
+                'cliente_nome' => $dados['cliente_nome'],
+                'cliente_cpf' => $dados['cliente_cpf'] ?? $existente->cliente_cpf,
+                'cliente_email' => $dados['cliente_email'],
+                'cliente_whatsapp' => $dados['cliente_whatsapp'] ?? $existente->cliente_whatsapp,
+                'conjuge_nome' => $dados['conjuge_nome'] ?? null,
+                'conjuge_email' => $dados['conjuge_email'] ?? null,
+                'modo_envio' => $dados['modo_envio'] ?? $existente->modo_envio ?? config('assinafy.modo_padrao', 'separado'),
+                'linha_planilha' => $dados['linha_planilha'] ?? $existente->linha_planilha,
+                'observacoes' => $dados['observacoes'] ?? null,
+            ];
+
+            if ($conjugeAtual !== $conjugeNovo) {
+                $updatesEnvio['signatarios_json'] = null;
+            }
+
+            $existente->update($updatesEnvio);
+            $envio = $existente;
+        } else {
+            $envio = AssinafyEnvio::create([
+                'empreendimento' => $dados['empreendimento'],
+                'unidade' => $dados['unidade'],
+                'cliente_nome' => $dados['cliente_nome'],
+                'cliente_cpf' => $dados['cliente_cpf'] ?? null,
+                'cliente_email' => $dados['cliente_email'],
+                'cliente_whatsapp' => $dados['cliente_whatsapp'] ?? null,
+                'conjuge_nome' => $dados['conjuge_nome'] ?? null,
+                'conjuge_email' => $dados['conjuge_email'] ?? null,
+                'modo_envio' => $dados['modo_envio'] ?? config('assinafy.modo_padrao', 'separado'),
+                'status' => 'rascunho',
+                'linha_planilha' => $dados['linha_planilha'] ?? null,
+                'observacoes' => $dados['observacoes'] ?? null,
             ]);
+        }
+
+        foreach ($documentosDecodificados as $idx => $docData) {
+            $docExistente = $envio->documentos()->where('tipo', $docData['tipo'])->first();
+
+            if ($docExistente && in_array($docExistente->status, ['enviado', 'visualizado', 'assinado_cliente', 'assinado'], true)) {
+                continue;
+            }
+
+            $slugTipo = Str::slug($docData['tipo'], '_');
+            $path = ($docExistente && $docExistente->pdf_original_path)
+                ? $docExistente->pdf_original_path
+                : "assinafy/{$envio->id}/{$slugTipo}_original_" . ($idx + 1) . '.pdf';
+
+            $mesmoConteudo = $docExistente
+                && $docExistente->pdf_original_path
+                && Storage::disk('local')->exists($docExistente->pdf_original_path)
+                && sha1(Storage::disk('local')->get($docExistente->pdf_original_path)) === sha1($docData['binario']);
+
+            Storage::disk('local')->put($path, $docData['binario']);
+
+            if ($docExistente) {
+                $docExistente->update([
+                    'nome_arquivo' => $docData['nome_arquivo'],
+                    'status' => 'pendente',
+                    'pdf_original_path' => $path,
+                    'assinafy_document_id' => $mesmoConteudo ? $docExistente->assinafy_document_id : null,
+                ]);
+            } else {
+                AssinafyDocumento::create([
+                    'assinafy_envio_id' => $envio->id,
+                    'tipo' => $docData['tipo'],
+                    'nome_arquivo' => $docData['nome_arquivo'],
+                    'status' => 'pendente',
+                    'pdf_original_path' => $path,
+                ]);
+            }
         }
 
         $enviarAgora = array_key_exists('enviar_agora', $dados) ? (bool) $dados['enviar_agora'] : true;

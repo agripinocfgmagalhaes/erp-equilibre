@@ -199,12 +199,49 @@ class AssinafyService
         return $ultimo;
     }
 
-    public function solicitarAssinaturas(string $documentId, array $signerIds, ?string $mensagem = null): array
+    public function solicitarAssinaturas(string $documentId, array $signersOuIds, ?string $mensagem = null): array
     {
-        $payload = [
-            'method' => 'virtual',
-            'signer_ids' => array_values($signerIds),
-        ];
+        $usaEtapas = false;
+        $itensNormalizados = [];
+
+        foreach ($signersOuIds as $item) {
+            if (is_array($item) && ! empty($item['id'])) {
+                $usaEtapas = true;
+                $itensNormalizados[] = [
+                    'id' => (string) $item['id'],
+                    'step' => max(1, (int) ($item['step'] ?? $item['etapa'] ?? 1)),
+                ];
+            } elseif (is_string($item) && $item !== '') {
+                $itensNormalizados[] = [
+                    'id' => $item,
+                    'step' => 1,
+                ];
+            }
+        }
+
+        $payload = ['method' => 'virtual'];
+
+        if ($usaEtapas) {
+            $etapasUnicas = array_values(array_unique(array_column($itensNormalizados, 'step')));
+            sort($etapasUnicas);
+            $mapaEtapas = array_flip($etapasUnicas);
+
+            $signersPayload = array_map(
+                fn (array $s) => [
+                    'id' => $s['id'],
+                    'step' => $mapaEtapas[$s['step']] + 1,
+                ],
+                $itensNormalizados
+            );
+
+            if (count($etapasUnicas) > 1) {
+                $payload['signers'] = $signersPayload;
+            } else {
+                $payload['signer_ids'] = array_column($signersPayload, 'id');
+            }
+        } else {
+            $payload['signer_ids'] = array_column($itensNormalizados, 'id');
+        }
 
         if (filled($mensagem)) {
             $payload['message'] = $mensagem;
@@ -234,14 +271,20 @@ class AssinafyService
             throw new RuntimeException('Nenhum signatário com nome e e-mail configurado para este envio.');
         }
 
-        $signerIds = [];
+        $signersParaAssinatura = [];
         foreach ($signatarios as $idx => $sig) {
             $id = $sig['signer_id'] ?? null;
             if (! $id) {
                 $id = $this->garantirSignatario($sig['nome'], $sig['email']);
                 $signatarios[$idx]['signer_id'] = $id;
             }
-            $signerIds[] = $id;
+            $etapaPadrao = (($sig['papel'] ?? '') === 'construtora') ? 2 : 1;
+            $etapa = max(1, (int) ($sig['etapa'] ?? $etapaPadrao));
+            $signatarios[$idx]['etapa'] = $etapa;
+            $signersParaAssinatura[] = [
+                'id' => $id,
+                'step' => $etapa,
+            ];
         }
 
         $envio->update(['signatarios_json' => $signatarios]);
@@ -259,12 +302,33 @@ class AssinafyService
             }
 
             try {
-                $conteudo = Storage::disk('local')->get($doc->pdf_original_path);
-                $docId = $this->uploadDocumento($conteudo, $doc->nome_arquivo);
+                $docId = null;
+                $assignment = null;
 
-                $doc->update(['assinafy_document_id' => $docId]);
-                $this->aguardarProcessamento($docId);
-                $assignment = $this->solicitarAssinaturas($docId, $signerIds, $mensagem);
+                if ($doc->assinafy_document_id) {
+                    $check = $this->http()->get("{$this->baseUrl}/documents/{$doc->assinafy_document_id}");
+                    if ($check->successful()) {
+                        $checkData = $check->json('data') ?? $check->json() ?? [];
+                        $checkStatus = mb_strtolower((string) ($checkData['status'] ?? ''));
+                        if (! in_array($checkStatus, ['canceled', 'cancelled', 'expired', 'rejected', 'declined'], true)) {
+                            $docId = (string) $doc->assinafy_document_id;
+                            if (in_array($checkStatus, ['pending_signature', 'certificated', 'ready', 'completed', 'signed', 'finished'], true)) {
+                                $assignment = $checkData;
+                            }
+                        }
+                    }
+                }
+
+                if (! $docId) {
+                    $conteudo = Storage::disk('local')->get($doc->pdf_original_path);
+                    $docId = $this->uploadDocumento($conteudo, $doc->nome_arquivo);
+                    $doc->update(['assinafy_document_id' => $docId]);
+                }
+
+                if ($assignment === null) {
+                    $this->aguardarProcessamento($docId);
+                    $assignment = $this->solicitarAssinaturas($docId, $signersParaAssinatura, $mensagem);
+                }
 
                 $doc->update([
                     'status' => 'enviado',
