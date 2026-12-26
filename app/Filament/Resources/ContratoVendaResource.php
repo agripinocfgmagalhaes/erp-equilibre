@@ -1,6 +1,8 @@
 <?php
 namespace App\Filament\Resources;
 
+use Filament\Tables\Grouping\Group;
+
 use App\Filament\Actions\VerDossieClienteAction;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
@@ -131,6 +133,11 @@ class ContratoVendaResource extends Resource
         return $table
         ->columns($livewire->isGridLayout() ? static::getGridTableColumns() : static::getListTableColumns())
         ->contentGrid(fn () => $livewire->isListLayout() ? null : ['md' => 2, 'lg' => 3])
+        ->groups([
+            Group::make('unidade.projeto.nome')
+                ->label('Projeto')
+                ->collapsible(),
+        ])
         ->filters([SelectFilter::make('status')->options(['ativo' => 'Ativo', 'distratado' => 'Distratado', 'cancelado' => 'Cancelado'])])
         ->recordActions([
             \Filament\Actions\ActionGroup::make([
