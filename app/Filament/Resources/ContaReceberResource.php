@@ -66,6 +66,8 @@ class ContaReceberResource extends Resource
                 DatePicker::make('data_recebimento')->label('Data de Recebimento')->displayFormat('d/m/Y')->readOnly(),
                 Textarea::make('observacoes')->label('Observações')->rows(2)->columnSpanFull(),
             ])->columns(2)->columnSpanFull(),
+        
+            Toggle::make('emitir_boleto_automatico')->label('Emitir boleto automático')->default(true),
         ]);
     }
     public static function table(Table $table): Table
@@ -77,6 +79,10 @@ class ContaReceberResource extends Resource
         ->columns($livewire->isGridLayout() ? static::getGridTableColumns() : static::getListTableColumns())
         ->contentGrid(fn () => $livewire->isListLayout() ? null : ['md' => 2, 'lg' => 3])
         ->filters([
+            \Filament\Tables\Filters\TernaryFilter::make('emitir_boleto_automatico')
+                ->label('Boleto automático')
+                ->trueLabel('Sim')
+                ->falseLabel('Não'),
             SelectFilter::make('status')->options(['aberto' => 'Aberto', 'recebido' => 'Recebido', 'vencido' => 'Vencido', 'cancelado' => 'Cancelado']),
             SelectFilter::make('projeto_id')->label('Empreendimento')->relationship('projeto', 'nome')->searchable()->preload(),
             SelectFilter::make('cliente_id')->label('Cliente')->relationship('cliente', 'nome')->searchable()->preload(),
@@ -186,6 +192,19 @@ Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-doc
                         Notification::make()->title('Falha ao cancelar boleto')->body($e->getMessage())->danger()->send();
                     }
                 }),
+            Action::make('toggleBoletoAutomatico')
+                ->label(fn (ContaReceber $record) => $record->emitir_boleto_automatico ? 'Desativar boleto automático' : 'Ativar boleto automático')
+                ->icon(fn (ContaReceber $record) => $record->emitir_boleto_automatico ? 'heroicon-o-bell-slash' : 'heroicon-o-bell')
+                ->color(fn (ContaReceber $record) => $record->emitir_boleto_automatico ? 'gray' : 'success')
+                ->visible(fn (ContaReceber $record) => ! in_array($record->status, ['recebido', 'cancelado']))
+                ->action(function (ContaReceber $record) {
+                    $novo = ! $record->emitir_boleto_automatico;
+                    $record->update(['emitir_boleto_automatico' => $novo]);
+                    Notification::make()
+                        ->title($novo ? 'Boleto automático ativado' : 'Boleto automático desativado')
+                        ->success()
+                        ->send();
+                }),
             EditAction::make()->slideOver()->modalWidth('4xl'),
             DeleteAction::make(),
         ])->icon('heroicon-m-ellipsis-vertical')->tooltip('Ações')
@@ -243,6 +262,25 @@ Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-doc
                         $ok++;
                     }
                     Notification::make()->title($ok . ' atualizado(s), ' . $ign . ' ignorado(s)' . ($falha ? ', ' . $falha . ' falha(s) ao reemitir (conferir no Inter)' : ''))->success()->send();
+                }),
+            \Filament\Actions\BulkAction::make('configurarBoletoAutomaticoLote')
+                ->label('Boleto Automático (Lote)')
+                ->icon('heroicon-o-cog-6-tooth')
+                ->color('gray')
+                ->schema([
+                    Toggle::make('emitir_boleto_automatico')
+                        ->label('Emitir boleto automaticamente no Inter')
+                        ->default(false),
+                ])
+                ->deselectRecordsAfterCompletion()
+                ->action(function ($records, array $data) {
+                    $ativo = (bool) ($data['emitir_boleto_automatico'] ?? false);
+                    $ids = $records->pluck('id')->all();
+                    ContaReceber::whereIn('id', $ids)->update(['emitir_boleto_automatico' => $ativo]);
+                    Notification::make()
+                        ->title(count($ids) . ' título(s) ' . ($ativo ? 'ativado(s)' : 'desativado(s)') . ' para boleto automático')
+                        ->success()
+                        ->send();
                 }),
             \Filament\Actions\BulkAction::make('emitirBoletosLote')->label('Emitir Boletos Inter')->icon('heroicon-o-document-currency-dollar')->color('info')
                 ->requiresConfirmation()

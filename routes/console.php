@@ -60,3 +60,10 @@ Schedule::command('assinafy:sincronizar')
     ->withoutOverlapping()
     ->before(fn () => $prepararLog('assinafy-cron.log'))
     ->appendOutputTo(storage_path('logs/assinafy-cron.log'));
+
+Schedule::command('boletos:emitir-proximos --dias=20')
+    ->dailyAt('07:00')
+    ->timezone('America/Fortaleza')
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('boletos-emissao-cron.log'))
+    ->appendOutputTo(storage_path('logs/boletos-emissao-cron.log'));
