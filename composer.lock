@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8c060075d3eb286907d1246cf1fea619",
+    "content-hash": "d740fcf0b346053bcc9e250035247a4a",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -1522,6 +1522,63 @@
                 }
             ],
             "time": "2026-11-22T16:52:20+00:00"
+        },
+        {
+            "name": "fadilandrian/filament-mobile-layout",
+            "version": "v1.4.5",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/fadilAndrian/filament-mobile-layout.git",
+                "reference": "f59fe97287056c7758bede3219245a53db22d433"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/fadilAndrian/filament-mobile-layout/zipball/f59fe97287056c7758bede3219245a53db22d433",
+                "reference": "f59fe97287056c7758bede3219245a53db22d433",
+                "shasum": ""
+            },
+            "require": {
+                "filament/filament": "^4.0|^5.0",
+                "php": "^8.2"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "FadilAndrian\\FilamentMobileLayout\\FilamentMobileLayoutServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "FadilAndrian\\FilamentMobileLayout\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Fadil Andrian",
+                    "email": "fadil@konnco.com"
+                }
+            ],
+            "description": "Mobile-first bottom navigation, More bottom sheet, and compact mobile card tables for Filament v4 & v5 panels.",
+            "homepage": "https://github.com/fadilAndrian/filament-mobile-layout",
+            "keywords": [
+                "bottom-navigation",
+                "filament",
+                "filament-plugin",
+                "laravel",
+                "mobile",
+                "responsive"
+            ],
+            "support": {
+                "issues": "https://github.com/fadilAndrian/filament-mobile-layout/issues",
+                "source": "https://github.com/fadilAndrian/filament-mobile-layout/tree/v1.4.5"
+            },
+            "time": "2026-12-14T03:06:48+00:00"
         },
         {
             "name": "filament/actions",

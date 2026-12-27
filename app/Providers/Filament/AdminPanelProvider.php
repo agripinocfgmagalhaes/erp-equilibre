@@ -8,6 +8,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages;
+use FadilAndrian\FilamentMobileLayout\MobileLayoutPlugin;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -77,6 +78,9 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 \Filament\View\PanelsRenderHook::HEAD_END,
                 fn (): string => view('filament.hooks.notion-theme')->render(),
+            )
+            ->plugin(
+                MobileLayoutPlugin::make()->withoutBottomNav(),
             )
             ->middleware([
                 EncryptCookies::class,

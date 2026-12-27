@@ -215,11 +215,12 @@ class LancamentoBancarioResource extends Resource
                             'fase_padrao_id' => $ultimoCp?->fase_padrao_id,
                         ];
                     })
+                    ->modalWidth('3xl')
                     ->schema(function (LancamentoBancario $record) {
-                        $opcoes = ['sem_titulo' => 'Conciliar sem título (histórico, receita/despesa avulsa ou de terceiros)'];
-                        if ($record->tipo === 'saida') $opcoes = ['vincular_cp' => 'Vincular a Conta a Pagar existente', 'gerar_cp' => 'Gerar nova Conta a Pagar'] + $opcoes;
-                        if ($record->tipo === 'entrada') $opcoes = ['vincular_cr' => 'Vincular a Conta a Receber existente', 'gerar_cr' => 'Gerar nova Conta a Receber'] + $opcoes;
-                        $opcoes = $opcoes + ['transferencia' => 'Transferência entre contas (conciliar com a outra conta)'];
+                        $opcoes = ['sem_titulo' => 'Conciliar sem título (avulso / terceiros)'];
+                        if ($record->tipo === 'saida') $opcoes = ['vincular_cp' => 'Vincular a Conta a Pagar', 'gerar_cp' => 'Gerar nova Conta a Pagar'] + $opcoes;
+                        if ($record->tipo === 'entrada') $opcoes = ['vincular_cr' => 'Vincular a Conta a Receber', 'gerar_cr' => 'Gerar nova Conta a Receber'] + $opcoes;
+                        $opcoes = $opcoes + ['transferencia' => 'Transferência entre contas'];
                         return [
                             \Filament\Forms\Components\Placeholder::make('resumo_lancamento')
                                 ->label('Lançamento do extrato')
@@ -227,7 +228,7 @@ class LancamentoBancarioResource extends Resource
                                     . ' • ' . ($record->contaBancaria?->nome ?? 'Conta')
                                     . ' • R$ ' . number_format((float) $record->valor, 2, ',', '.')
                                     . ' — ' . $record->descricao),
-                            \Filament\Forms\Components\Radio::make('destino')->label('O que fazer com esse lançamento?')->options($opcoes)->required()->live()->inline()->inlineLabel(false),
+                            \Filament\Forms\Components\Radio::make('destino')->label('O que fazer com esse lançamento?')->options($opcoes)->required()->live()->columns(2),
                             \Filament\Forms\Components\Textarea::make('motivo')->label('Motivo (obrigatório)')->required()
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'sem_titulo'),
                             Select::make('conta_contraparte_id')->label('Conta da outra ponta')->native(false)->live()
@@ -267,15 +268,18 @@ class LancamentoBancarioResource extends Resource
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'vincular_cr' && (bool) $get('quitar_outros')),
                             Select::make('cliente_id')->label('Cliente')->options(fn () => \App\Models\Cliente::orderBy('nome')->pluck('nome', 'id'))->searchable()->native(false)
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cr'),
-                            \Filament\Forms\Components\TextInput::make('descricao_cp')
-                                ->label('Descrição da Conta a Pagar')
-                                ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp')
-                                ->maxLength(255)
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
-                            \Filament\Forms\Components\TextInput::make('numero_documento')
-                                ->label('Nº Documento / NF (opcional)')
-                                ->maxLength(100)
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                            \Filament\Schemas\Components\Grid::make(12)
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp')
+                                ->schema([
+                                    \Filament\Forms\Components\TextInput::make('descricao_cp')
+                                        ->label('Descrição da Conta a Pagar')
+                                        ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp')
+                                        ->maxLength(255)
+                                        ->columnSpan(8),
+                                    \Filament\Forms\Components\TextInput::make('numero_documento')
+                                        ->label('Nº Documento / NF')
+                                        ->maxLength(100)
+                                        ->columnSpan(4),
                             Select::make('contato_key')
                                 ->label('Contato')
                                 ->options(fn () => \App\Models\Contato::optionsParaSelect())
@@ -328,7 +332,7 @@ class LancamentoBancarioResource extends Resource
                                     if (! $get('projeto_id') && $ultimo->projeto_id) $set('projeto_id', $ultimo->projeto_id);
                                     if (! $get('fase_padrao_id') && $ultimo->fase_padrao_id) $set('fase_padrao_id', $ultimo->fase_padrao_id);
                                 })
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                                ->columnSpan(6),
                             \Filament\Forms\Components\Radio::make('novo_contato_tipo')
                                 ->label('Novo contato — cadastrar como:')
                                 ->options([
@@ -343,18 +347,20 @@ class LancamentoBancarioResource extends Resource
                                 ->inline()
                                 ->inlineLabel(false)
                                 ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp' && str_starts_with((string) $get('contato_key'), 'novo|'))
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp' && str_starts_with((string) $get('contato_key'), 'novo|')),
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp' && str_starts_with((string) $get('contato_key'), 'novo|'))
+                                ->columnSpan(12),
                             Select::make('plano_conta_id')->label('Plano de Conta')->options(fn () => \App\Models\PlanoConta::where('tipo', 'despesa')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)
                                 ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp')
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                                ->columnSpan(6),
                             Select::make('projeto_id')->label('Empreendimento')->options(fn () => \App\Models\Projeto::pluck('nome', 'id'))->searchable()->native(false)
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                                ->columnSpan(6),
                             Select::make('fase_padrao_id')->label('Tipo')->options(fn () => \App\Models\FasePadrao::orderBy('ordem')->pluck('nome', 'id'))->searchable()->native(false)
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                                ->columnSpan(6),
                             \Filament\Forms\Components\Textarea::make('observacoes_cp')
                                 ->label('Observações (opcional)')
-                                ->rows(2)
-                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                                ->rows(1)
+                                ->columnSpan(12),
+                                ]),
                         ];
                     })
                     ->action(function (LancamentoBancario $record, array $data) {
