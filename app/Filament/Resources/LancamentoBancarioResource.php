@@ -133,7 +133,8 @@ class LancamentoBancarioResource extends Resource
                     ->alignEnd()
                     ->state(fn ($record) => $saldosPorLancamento[$record->id] ?? 0)
                     ->formatStateUsing(fn ($state) => (float) $state < 0 ? '(R$ '.number_format(abs((float) $state), 2, ',', '.').')' : 'R$ '.number_format((float) $state, 2, ',', '.'))
-                    ->color(fn ($state) => (float) $state < 0 ? 'danger' : 'gray'),
+                    ->color(fn ($state) => (float) $state < 0 ? 'danger' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->groups([
                 Group::make('data')->label('Data')
@@ -192,11 +193,26 @@ class LancamentoBancarioResource extends Resource
                                 }
                             }
                         }
+                        $contatoKey = $record->tipo === 'saida' ? $record->sugerirContatoKey() : null;
+                        $ultimoCp = null;
+                        if ($contatoKey && str_contains($contatoKey, '|')) {
+                            [$cTipo, $cId] = explode('|', $contatoKey, 2);
+                            $ultimoCp = \App\Models\ContaPagar::where('contato_tipo', $cTipo)
+                                ->where('contato_id', $cId)
+                                ->latest('id')
+                                ->first();
+                        }
+
                         return [
                             'destino' => $destino,
                             'titulo_id' => $candidato?->id,
                             'cliente_id' => $record->tipo === 'entrada' ? $record->sugerirClienteId() : null,
-                            'contato_key' => $record->tipo === 'saida' ? $record->sugerirContatoKey() : null,
+                            'contato_key' => $contatoKey,
+                            'descricao_cp' => $record->descricao,
+                            
+                            'plano_conta_id' => $ultimoCp?->plano_conta_id,
+                            'projeto_id' => $ultimoCp?->projeto_id ?? ($record->contaBancaria?->projeto_id ?? null),
+                            'fase_padrao_id' => $ultimoCp?->fase_padrao_id,
                         ];
                     })
                     ->schema(function (LancamentoBancario $record) {
@@ -205,6 +221,12 @@ class LancamentoBancarioResource extends Resource
                         if ($record->tipo === 'entrada') $opcoes = ['vincular_cr' => 'Vincular a Conta a Receber existente', 'gerar_cr' => 'Gerar nova Conta a Receber'] + $opcoes;
                         $opcoes = $opcoes + ['transferencia' => 'Transferência entre contas (conciliar com a outra conta)'];
                         return [
+                            \Filament\Forms\Components\Placeholder::make('resumo_lancamento')
+                                ->label('Lançamento do extrato')
+                                ->content(fn () => ($record->data?->format('d/m/Y') ?? '—')
+                                    . ' • ' . ($record->contaBancaria?->nome ?? 'Conta')
+                                    . ' • R$ ' . number_format((float) $record->valor, 2, ',', '.')
+                                    . ' — ' . $record->descricao),
                             \Filament\Forms\Components\Radio::make('destino')->label('O que fazer com esse lançamento?')->options($opcoes)->required()->live()->inline()->inlineLabel(false),
                             \Filament\Forms\Components\Textarea::make('motivo')->label('Motivo (obrigatório)')->required()
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'sem_titulo'),
@@ -245,13 +267,93 @@ class LancamentoBancarioResource extends Resource
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'vincular_cr' && (bool) $get('quitar_outros')),
                             Select::make('cliente_id')->label('Cliente')->options(fn () => \App\Models\Cliente::orderBy('nome')->pluck('nome', 'id'))->searchable()->native(false)
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cr'),
-                            Select::make('contato_key')->label('Contato')->options(fn () => \App\Models\Contato::optionsParaSelect())->searchable()->native(false)
+                            \Filament\Forms\Components\TextInput::make('descricao_cp')
+                                ->label('Descrição da Conta a Pagar')
+                                ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp')
+                                ->maxLength(255)
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                            \Filament\Forms\Components\TextInput::make('numero_documento')
+                                ->label('Nº Documento / NF (opcional)')
+                                ->maxLength(100)
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                            Select::make('contato_key')
+                                ->label('Contato')
+                                ->options(fn () => \App\Models\Contato::optionsParaSelect())
+                                ->searchable()
+                                ->native(false)
+                                ->live()
+                                ->getSearchResultsUsing(function (string $search): array {
+                                    $termo = trim($search);
+                                    $resultados = \App\Models\Contato::query()
+                                        ->where(function ($q) use ($termo) {
+                                            $q->where('nome', 'like', "%{$termo}%")
+                                              ->orWhere('cpf_cnpj', 'like', "%{$termo}%");
+                                        })
+                                        ->orderBy('nome')
+                                        ->limit(30)
+                                        ->get()
+                                        ->mapWithKeys(function ($c) {
+                                            $label = ucfirst($c->contato_tipo) . ' - ' . $c->nome;
+                                            if ($c->cpf_cnpj) {
+                                                $label .= ' (' . $c->cpf_cnpj . ')';
+                                            }
+                                            return [$c->contato_tipo . '|' . $c->contato_id => $label];
+                                        })
+                                        ->toArray();
+
+                                    if (mb_strlen($termo) >= 2) {
+                                        $existeExato = collect($resultados)->contains(
+                                            fn ($label) => mb_strtolower(trim(preg_replace('/^[^-]+-\s*|\s*\([^)]*\)$/', '', $label))) === mb_strtolower($termo)
+                                        );
+                                        if (! $existeExato) {
+                                            $resultados['novo|' . $termo] = '+ Criar novo contato: "' . $termo . '"';
+                                        }
+                                    }
+
+                                    return $resultados;
+                                })
+                                ->getOptionLabelUsing(function ($value): ?string {
+                                    $val = (string) $value;
+                                    if (str_starts_with($val, 'novo|')) {
+                                        return '+ Novo contato: ' . substr($val, 5);
+                                    }
+                                    return \App\Models\Contato::optionsParaSelect()[$val] ?? $val;
+                                })
+                                ->afterStateUpdated(function ($state, \Filament\Schemas\Components\Utilities\Set $set, \Filament\Schemas\Components\Utilities\Get $get) {
+                                    if (! $state || str_starts_with((string) $state, 'novo|') || ! str_contains((string) $state, '|')) return;
+                                    [$cTipo, $cId] = explode('|', (string) $state, 2);
+                                    $ultimo = \App\Models\ContaPagar::where('contato_tipo', $cTipo)->where('contato_id', $cId)->latest('id')->first();
+                                    if (! $ultimo) return;
+                                    if (! $get('plano_conta_id') && $ultimo->plano_conta_id) $set('plano_conta_id', $ultimo->plano_conta_id);
+                                    if (! $get('projeto_id') && $ultimo->projeto_id) $set('projeto_id', $ultimo->projeto_id);
+                                    if (! $get('fase_padrao_id') && $ultimo->fase_padrao_id) $set('fase_padrao_id', $ultimo->fase_padrao_id);
+                                })
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                            \Filament\Forms\Components\Radio::make('novo_contato_tipo')
+                                ->label('Novo contato — cadastrar como:')
+                                ->options([
+                                    'fornecedor' => 'Fornecedor',
+                                    'prestador' => 'Prestador',
+                                    'funcionario' => 'Funcionário',
+                                    'corretor' => 'Corretor',
+                                    'imobiliaria' => 'Imobiliária',
+                                    'cliente' => 'Cliente',
+                                ])
+                                ->default('fornecedor')
+                                ->inline()
+                                ->inlineLabel(false)
+                                ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp' && str_starts_with((string) $get('contato_key'), 'novo|'))
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp' && str_starts_with((string) $get('contato_key'), 'novo|')),
                             Select::make('plano_conta_id')->label('Plano de Conta')->options(fn () => \App\Models\PlanoConta::where('tipo', 'despesa')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)
+                                ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp')
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
                             Select::make('projeto_id')->label('Empreendimento')->options(fn () => \App\Models\Projeto::pluck('nome', 'id'))->searchable()->native(false)
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
-                            Select::make('fase_padrao_id')->label('Fase')->options(fn () => \App\Models\FasePadrao::orderBy('ordem')->pluck('nome', 'id'))->searchable()->native(false)
+                            Select::make('fase_padrao_id')->label('Tipo')->options(fn () => \App\Models\FasePadrao::orderBy('ordem')->pluck('nome', 'id'))->searchable()->native(false)
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
+                            \Filament\Forms\Components\Textarea::make('observacoes_cp')
+                                ->label('Observações (opcional)')
+                                ->rows(2)
                                 ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('destino') === 'gerar_cp'),
                         ];
                     })
@@ -348,14 +450,71 @@ class LancamentoBancarioResource extends Resource
                             $conta?->update($updatesCr);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'gerar_cp') {
-                            [$contatoTipo, $contatoId] = str_contains($data['contato_key'] ?? '', '|') ? explode('|', $data['contato_key'], 2) : [null, null];
+                            $rawContato = (string) ($data['contato_key'] ?? '');
+                            if (str_starts_with($rawContato, 'novo|')) {
+                                $nomeNovo = trim(substr($rawContato, 5));
+                                $docNovo = null;
+                                if (preg_match('/(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})/', (string) $record->descricao, $mDoc)) {
+                                    $docNovo = $mDoc[1];
+                                }
+                                $tipoNovo = $data['novo_contato_tipo'] ?? 'fornecedor';
+                                $obsRapida = 'Cadastro rápido via conciliação';
+
+                                [$contatoTipo, $contatoId] = match ($tipoNovo) {
+                                    'prestador' => [
+                                        'prestador',
+                                        \App\Models\Prestador::firstOrCreate(
+                                            ['nome' => $nomeNovo],
+                                            ['cpf_cnpj' => $docNovo, 'observacoes' => $obsRapida, 'ativo' => true]
+                                        )->id,
+                                    ],
+                                    'funcionario' => [
+                                        'funcionario',
+                                        \App\Models\Funcionario::firstOrCreate(
+                                            ['nome' => $nomeNovo],
+                                            ['cpf' => $docNovo, 'status' => 'ativo', 'projeto_id' => $data['projeto_id'] ?? null, 'comentarios' => $obsRapida]
+                                        )->id,
+                                    ],
+                                    'corretor' => [
+                                        'corretor',
+                                        \App\Models\Corretor::firstOrCreate(
+                                            ['nome' => $nomeNovo],
+                                            ['cpf_cnpj' => $docNovo, 'observacoes' => $obsRapida, 'ativo' => true]
+                                        )->id,
+                                    ],
+                                    'imobiliaria' => [
+                                        'imobiliaria',
+                                        \App\Models\Imobiliaria::firstOrCreate(
+                                            ['nome' => $nomeNovo]
+                                        )->id,
+                                    ],
+                                    'cliente' => [
+                                        'cliente',
+                                        \App\Models\Cliente::firstOrCreate(
+                                            ['nome' => $nomeNovo],
+                                            ['cpf' => $docNovo, 'observacoes' => $obsRapida, 'ativo' => true]
+                                        )->id,
+                                    ],
+                                    default => [
+                                        'fornecedor',
+                                        \App\Models\Fornecedor::firstOrCreate(
+                                            ['nome' => $nomeNovo],
+                                            ['cnpj' => $docNovo, 'observacoes' => $obsRapida, 'ativo' => true]
+                                        )->id,
+                                    ],
+                                };
+                            } else {
+                                [$contatoTipo, $contatoId] = str_contains($rawContato, '|') ? explode('|', $rawContato, 2) : [null, null];
+                            }
                             $novaConta = \App\Models\ContaPagar::create([
-                                'descricao' => $record->descricao,
+                                'descricao' => trim((string) ($data['descricao_cp'] ?? '')) ?: $record->descricao,
+                                'numero_documento' => trim((string) ($data['numero_documento'] ?? '')) ?: null,
                                 'contato_tipo' => $contatoTipo,
                                 'contato_id' => $contatoId,
                                 'plano_conta_id' => $data['plano_conta_id'] ?? null,
                                 'projeto_id' => $data['projeto_id'] ?? null,
                                 'fase_padrao_id' => $data['fase_padrao_id'] ?? null,
+                                'observacoes' => trim((string) ($data['observacoes_cp'] ?? '')) ?: null,
                                 'valor' => $record->valor,
                                 'valor_pago' => $record->valor,
                                 'data_vencimento' => $record->data,

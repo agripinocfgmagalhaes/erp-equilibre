@@ -21,9 +21,9 @@ class ContaPagar extends Model
     protected $table = 'contas_pagar';
 
     protected $fillable = [
-        'inter_conta_id','descricao','numero_documento','contato_tipo','contato_id','plano_conta_id','conta_bancaria_id','projeto_id','fase_obra_id','fase_padrao_id','pedido_compra_id','ordem_servico_id','valor','valor_pago','data_vencimento','data_pagamento','status','conciliado_bancariamente','observacoes','chave_pix_destino','tipo_chave_pix_destino','inter_pix_e2e_id','inter_pix_status','inter_pix_enviado_em'];
+        'inter_conta_id','descricao','numero_documento','contato_tipo','contato_id','plano_conta_id','conta_bancaria_id','projeto_id','fase_obra_id','fase_padrao_id','pedido_compra_id','lancamento_compra_id','ordem_servico_id','valor','valor_pago','juros_multa','data_vencimento','data_pagamento','status','conciliado_bancariamente','observacoes','chave_pix_destino','tipo_chave_pix_destino','inter_pix_e2e_id','inter_pix_status','inter_pix_enviado_em'];
 
-    protected $casts = ['valor' => 'decimal:2', 'valor_pago' => 'decimal:2', 'data_vencimento' => 'date', 'data_pagamento' => 'date', 'conciliado_bancariamente' => 'boolean'];
+    protected $casts = ['valor' => 'decimal:2', 'valor_pago' => 'decimal:2', 'juros_multa' => 'decimal:2', 'data_vencimento' => 'date', 'data_pagamento' => 'date', 'conciliado_bancariamente' => 'boolean', 'inter_pix_enviado_em' => 'datetime'];
 
     public function planoConta(): BelongsTo { return $this->belongsTo(PlanoConta::class); }
     public function contaBancaria(): BelongsTo { return $this->belongsTo(ContaBancaria::class); }
@@ -31,6 +31,7 @@ class ContaPagar extends Model
     public function faseObra(): BelongsTo { return $this->belongsTo(FaseObra::class); }
     public function fasePadrao(): BelongsTo { return $this->belongsTo(FasePadrao::class, 'fase_padrao_id'); }
     public function pedidoCompra(): BelongsTo { return $this->belongsTo(PedidoCompra::class); }
+    public function lancamentoCompra(): BelongsTo { return $this->belongsTo(LancamentoCompra::class); }
     public function ordemServico(): BelongsTo { return $this->belongsTo(OrdenServico::class, 'ordem_servico_id'); }
     public function medicao() { return $this->hasOne(Medicao::class, 'conta_pagar_id'); }
 
@@ -41,6 +42,7 @@ class ContaPagar extends Model
         $model = match ($this->contato_tipo) {
             'cliente' => Cliente::find($this->contato_id),
             'corretor' => Corretor::find($this->contato_id),
+            'imobiliaria' => Imobiliaria::find($this->contato_id),
             'fornecedor' => Fornecedor::find($this->contato_id),
             'prestador' => Prestador::find($this->contato_id),
             'funcionario' => Funcionario::find($this->contato_id),
@@ -55,10 +57,33 @@ class ContaPagar extends Model
         app(ContaPagarService::class)->darBaixa($this, $valorPago, $dataPagamento, $contaBancariaId);
     }
 
+    public function pixEmAndamento(): bool
+    {
+        return \App\Services\InterPixPagamentoService::statusEmAndamento($this);
+    }
+
+    public function podeEnviarPix(): bool
+    {
+        if (in_array($this->status, ['pago', 'cancelado'], true)) {
+            return false;
+        }
+
+        return ! $this->pixEmAndamento();
+    }
+
     protected static function booted(): void
     {
         static::saving(function (ContaPagar $conta) {
-            if ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->isPast()) $conta->status = 'vencido';
+            if ($conta->projeto_id) {
+                $contaDoProjeto = Projeto::whereKey($conta->projeto_id)->value('conta_bancaria_id');
+                if ($contaDoProjeto && (empty($conta->conta_bancaria_id) || ($conta->isDirty('projeto_id') && ! $conta->isDirty('conta_bancaria_id')))) {
+                    $conta->conta_bancaria_id = $contaDoProjeto;
+                }
+            }
+
+            if ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->lt(today())) {
+                $conta->status = 'vencido';
+            }
         });
     }
 }
