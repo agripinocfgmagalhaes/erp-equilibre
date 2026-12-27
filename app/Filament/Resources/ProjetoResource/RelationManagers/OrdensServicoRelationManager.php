@@ -29,7 +29,7 @@ class OrdensServicoRelationManager extends RelationManager
             TextInput::make('numero')->label('Número da OS')->required()->unique(ignoreRecord: true)->maxLength(20),
             DatePicker::make('data')->label('Data')->required()->displayFormat('d/m/Y'),
             Select::make('prestador_id')->label('Prestador/Empreiteiro')->native(false)->searchable()
-                ->options(Prestador::orderBy('nome')->pluck('nome', 'id')),
+                ->options(fn () => Prestador::where('eh_prestador', true)->where('ativo', true)->orderBy('nome')->pluck('nome', 'id')),
             Select::make('fase_obra_id')->label('Fase da Obra')->native(false)
                 ->relationship('faseObra', 'nome', fn ($q) => $q->where('projeto_id', $this->getOwnerRecord()->id)),
             TextInput::make('valor_total')->label('Valor Total')->numeric()->prefix('R$')->required()

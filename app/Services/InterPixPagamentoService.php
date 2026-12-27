@@ -282,7 +282,7 @@ class InterPixPagamentoService
     public function resolverChaveContato(ContaPagar $conta): array
     {
         $model = match ($conta->contato_tipo) {
-            'funcionario' => Funcionario::find($conta->contato_id),
+            'funcionario' => Prestador::find($conta->contato_id),
             'prestador' => Prestador::find($conta->contato_id),
             'fornecedor' => Fornecedor::find($conta->contato_id),
             default => null,

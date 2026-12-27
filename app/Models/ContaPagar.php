@@ -45,7 +45,7 @@ class ContaPagar extends Model
             'imobiliaria' => Imobiliaria::find($this->contato_id),
             'fornecedor' => Fornecedor::find($this->contato_id),
             'prestador' => Prestador::find($this->contato_id),
-            'funcionario' => Funcionario::find($this->contato_id),
+            'funcionario' => Prestador::find($this->contato_id),
             default => null,
         };
 

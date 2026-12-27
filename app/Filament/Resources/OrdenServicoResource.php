@@ -49,7 +49,7 @@ class OrdenServicoResource extends Resource
                 Select::make('projeto_id')->label('Empreendimento')->native(false)->searchable()->required()
                     ->options(fn () => Projeto::pluck('nome', 'id'))->reactive(),
                 Select::make('prestador_id')->label('Prestador/Empreiteiro')->native(false)->searchable()
-                    ->options(Prestador::orderBy('nome')->pluck('nome', 'id')),
+                    ->options(fn () => Prestador::where('eh_prestador', true)->where('ativo', true)->orderBy('nome')->pluck('nome', 'id')),
                 Select::make('fase_padrao_id')->label('Fase')->native(false)->searchable()
                     ->options(fn () => \App\Models\FasePadrao::orderBy('ordem')->pluck('nome', 'id')),
                 Select::make('status')->label('Status')->native(false)->default('planejado')->required()

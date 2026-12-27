@@ -1,25 +1,30 @@
 <?php
+
 namespace App\Filament\Resources;
-use Filament\Schemas\Schema;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Textarea;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Actions\Action;
-use Filament\Actions\EditAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use App\Filament\Resources\FuncionarioResource\Pages\ListFuncionarios;
+
 use App\Filament\Resources\FuncionarioResource\Pages\CreateFuncionario;
 use App\Filament\Resources\FuncionarioResource\Pages\EditFuncionario;
+use App\Filament\Resources\FuncionarioResource\Pages\ListFuncionarios;
 use App\Filament\Resources\FuncionarioResource\RelationManagers\DiariasRelationManager;
 use App\Models\Funcionario;
+use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+
 class FuncionarioResource extends Resource
 {
     protected static ?string $model = Funcionario::class;
@@ -33,7 +38,7 @@ class FuncionarioResource extends Resource
     {
         return $schema->components([
             TextInput::make('nome')->label('Nome')->required()->maxLength(150)->columnSpanFull(),
-            TextInput::make('cpf')->label('CPF')->required()->maxLength(14)->unique(ignoreRecord: true),
+            TextInput::make('cpf')->label('CPF')->required()->maxLength(14)->unique(table: 'prestadores', column: 'cpf_cnpj', ignoreRecord: true),
             TextInput::make('telefone')->label('Telefone')->maxLength(20),
             Select::make('tipo_chave_pix')->label('Tipo Chave Pix')->options(['cpf' => 'CPF', 'cnpj' => 'CNPJ', 'telefone' => 'Telefone', 'email' => 'E-mail', 'aleatoria' => 'Aleatória'])->required(),
             TextInput::make('chave_pix')->label('Chave Pix')->required()->maxLength(150),
@@ -42,6 +47,8 @@ class FuncionarioResource extends Resource
             DatePicker::make('data_entrada')->label('Data de Entrada')->required()->displayFormat('d/m/Y'),
             DatePicker::make('data_saida')->label('Data de Saída')->displayFormat('d/m/Y'),
             Select::make('status')->label('Status')->options(['pendente' => 'Pendente', 'ativo' => 'Ativo', 'inativo' => 'Inativo'])->default('pendente')->required(),
+            Toggle::make('eh_funcionario')->label('Atua como Funcionário')->default(true),
+            Toggle::make('eh_prestador')->label('Também atua como Prestador')->default(false),
             FileUpload::make('foto_documento_path')->label('Foto do Documento')->disk('local')->directory('documentos-funcionarios')->visibility('private')->image()->columnSpanFull(),
             Textarea::make('comentarios')->label('Comentários')->rows(2)->columnSpanFull(),
         ])->columns(2);
@@ -51,9 +58,10 @@ class FuncionarioResource extends Resource
     {
         return $table->columns([
             TextColumn::make('nome')->label('Nome')->searchable()->sortable()->weight('medium'),
-            TextColumn::make('cpf')->label('CPF')->searchable(),
+            TextColumn::make('cpf_cnpj')->label('CPF')->searchable(),
             TextColumn::make('funcao')->label('Função')->placeholder('—'),
             TextColumn::make('projeto.nome')->label('Obra')->placeholder('—'),
+            IconColumn::make('eh_prestador')->label('Também Prest.')->boolean(),
             TextColumn::make('status')->label('Status')->badge()
                 ->colors(['warning' => 'pendente', 'success' => 'ativo', 'gray' => 'inativo'])
                 ->formatStateUsing(fn ($s) => ['pendente' => 'Pendente', 'ativo' => 'Ativo', 'inativo' => 'Inativo'][$s] ?? $s),

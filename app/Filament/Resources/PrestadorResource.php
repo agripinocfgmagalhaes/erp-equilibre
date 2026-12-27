@@ -1,28 +1,27 @@
 <?php
+
 namespace App\Filament\Resources;
-use Filament\Schemas\Schema;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\Select;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Filters\TernaryFilter;
-use Filament\Actions\ImportAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use App\Filament\Resources\PrestadorResource\Pages\ListPrestadores;
-use App\Filament\Resources\PrestadorResource\Pages\CreatePrestador;
-use App\Filament\Resources\PrestadorResource\Pages\EditPrestador;
-use App\Filament\Resources\PrestadorResource\Pages;
+
 use App\Filament\Imports\PrestadorImporter;
+use App\Filament\Resources\PrestadorResource\Pages\ListPrestadores;
 use App\Models\Prestador;
-use Filament\Forms;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ImportAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
 class PrestadorResource extends Resource
 {
     protected static ?string $model = Prestador::class;
@@ -31,6 +30,12 @@ class PrestadorResource extends Resource
     protected static string | \UnitEnum | null $navigationGroup = 'Operacional';
     protected static ?int $navigationSort = 2;
     protected static ?string $slug = 'prestadores';
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where('eh_prestador', true);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
@@ -42,23 +47,31 @@ class PrestadorResource extends Resource
             Select::make('tipo_chave_pix')->label('Tipo Chave Pix')->options(['cpf' => 'CPF', 'cnpj' => 'CNPJ', 'telefone' => 'Telefone', 'email' => 'E-mail', 'aleatoria' => 'Aleatória']),
             TextInput::make('chave_pix')->label('Chave Pix')->maxLength(150),
             Textarea::make('observacoes')->label('Observações')->rows(2)->columnSpanFull(),
+            Toggle::make('eh_prestador')->label('Atua como Prestador')->default(true),
+            Toggle::make('eh_funcionario')->label('Também atua como Funcionário')->default(false),
             Toggle::make('ativo')->label('Ativo')->default(true),
         ])->columns(2);
     }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
             TextColumn::make('nome')->label('Nome')->searchable()->sortable()->weight('medium'),
             TextColumn::make('especialidade')->sortable()->label('Especialidade')->placeholder('—'),
             TextColumn::make('telefone')->sortable()->label('Telefone')->placeholder('—'),
+            IconColumn::make('eh_funcionario')->sortable()->label('Também Func.')->boolean(),
             IconColumn::make('ativo')->sortable()->label('Ativo')->boolean(),
         ])
-        ->filters([TernaryFilter::make('ativo')->trueLabel('Ativos')->falseLabel('Inativos')])
+        ->filters([
+            TernaryFilter::make('ativo')->trueLabel('Ativos')->falseLabel('Inativos'),
+            TernaryFilter::make('eh_funcionario')->label('Também Funcionário'),
+        ])
         ->headerActions([ImportAction::make()->importer(PrestadorImporter::class)->label('Importar Planilha')])
         ->recordActions([EditAction::make()->slideOver(), DeleteAction::make()])
         ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])])
         ->defaultSort('nome')->dragReorderableColumns()->stickableColumns();
     }
+
     public static function getPages(): array
     {
         return ['index' => ListPrestadores::route('/')];
