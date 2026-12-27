@@ -39,6 +39,12 @@ Schedule::command('boletos:varrer-inter')
     ->before(fn () => $prepararLog('boletos-cron.log'))
     ->appendOutputTo(storage_path('logs/boletos-cron.log'));
 
+Schedule::command('pix:varrer-inter')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('pix-cron.log'))
+    ->appendOutputTo(storage_path('logs/pix-cron.log'));
+
 Schedule::command('financeiro:conferir-saldos')
     ->twiceDailyAt(8, 19, 25)
     ->withoutOverlapping()
@@ -48,3 +54,9 @@ Schedule::command('financeiro:conferir-saldos')
 Schedule::command('queue:work --stop-when-empty --max-time=50')
     ->everyMinute()
     ->withoutOverlapping();
+
+Schedule::command('assinafy:sincronizar')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('assinafy-cron.log'))
+    ->appendOutputTo(storage_path('logs/assinafy-cron.log'));

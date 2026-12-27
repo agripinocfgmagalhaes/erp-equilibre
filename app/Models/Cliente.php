@@ -26,6 +26,8 @@ class Cliente extends Model
     ];
 
     public function contasReceber(): HasMany { return $this->hasMany(\App\Models\ContaReceber::class); }
+    public function contratosVenda(): HasMany { return $this->hasMany(\App\Models\ContratoVenda::class); }
+    public function cobrancaInteracoes(): HasMany { return $this->hasMany(\App\Models\CobrancaInteracao::class)->latest('id'); }
 
     public function temConjuge(): bool
     {

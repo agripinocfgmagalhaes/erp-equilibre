@@ -243,7 +243,7 @@ class InterBoletoService
             if ($conta->status === 'recebido' || $conta->inter_situacao === 'RECEBIDO') {
                 throw new Exception('Boleto já foi pago; não é possível reemitir.');
             }
-            if ($conta->inter_situacao !== 'CANCELADO') {
+            if (! in_array($conta->inter_situacao, ['CANCELADO', 'EXPIRADO'], true)) {
                 $this->cancelar($conta);
             }
         }
@@ -256,6 +256,121 @@ class InterBoletoService
             throw new Exception('Inter retornou o boleto antigo; verifique no app do Inter.');
         }
         return $res;
+    }
+
+
+    /**
+     * Gera um novo Boleto+Pix no Inter com valor ja atualizado (multa/juros) e nova data de vencimento,
+     * preservando valor e data_vencimento originais na ContaReceber para historico e baixa automatica.
+     */
+    public function gerarCobrancaAtualizada(
+        ContaReceber $conta,
+        string $novaDataVencimento,
+        float $valorAtualizado,
+        int $numDiasAgenda = 3
+    ): array {
+        $this->ajustar($conta);
+
+        if (in_array($conta->status, ['recebido', 'cancelado'], true)) {
+            throw new Exception("Título já está {$conta->status}.");
+        }
+
+        $valorAtualizado = round($valorAtualizado, 2);
+        if ($valorAtualizado <= 0) {
+            throw new Exception('Valor atualizado deve ser maior que zero.');
+        }
+
+        $hoje = now('America/Fortaleza')->toDateString();
+        if ($novaDataVencimento < $hoje) {
+            throw new Exception('A data de vencimento da cobrança atualizada não pode ser anterior a hoje.');
+        }
+
+        $cliente = $conta->cliente;
+        if (! $cliente) {
+            throw new Exception('Parcela sem cliente vinculado.');
+        }
+
+        $cpfCnpj = preg_replace('/\D/', '', (string) ($cliente->cpf ?? ''));
+        if (! in_array(strlen($cpfCnpj), [11, 14], true)) {
+            throw new Exception('Cliente sem CPF/CNPJ válido cadastrado. Atualize o cadastro do cliente antes de gerar o Pix/Boleto.');
+        }
+
+        if ($conta->inter_codigo_solicitacao) {
+            $this->consultar($conta);
+            $conta->refresh();
+            if ($conta->status === 'recebido' || $conta->inter_situacao === 'RECEBIDO') {
+                throw new Exception('Este título já consta como RECEBIDO no Inter e foi baixado.');
+            }
+            if (! in_array($conta->inter_situacao, ['CANCELADO', 'EXPIRADO'], true)) {
+                $this->cancelar($conta, 'ACERTOS');
+            }
+        }
+
+        $payload = [
+            'seuNumero' => substr($conta->id . 'A' . substr((string) time(), -6), 0, 15),
+            'valorNominal' => $valorAtualizado,
+            'dataVencimento' => $novaDataVencimento,
+            'numDiasAgenda' => max(0, min(60, $numDiasAgenda)),
+            'pagador' => [
+                'cpfCnpj' => $cpfCnpj,
+                'tipoPessoa' => strlen($cpfCnpj) > 11 ? 'JURIDICA' : 'FISICA',
+                'nome' => $cliente->nome,
+                'endereco' => $cliente->logradouro ?: 'Nao informado',
+                'numero' => $cliente->numero ?: 'SN',
+                'bairro' => $cliente->bairro ?: 'Nao informado',
+                'cidade' => $cliente->cidade ?: 'Caucaia',
+                'uf' => $cliente->estado ?: 'CE',
+                'cep' => preg_replace('/\D/', '', (string) ($cliente->cep ?: '61600000')) ?: '61600000',
+            ],
+            'mensagem' => [
+                'linha1' => mb_substr(trim((string) $conta->descricao) . ' (Atualizado)', 0, 78),
+                'linha2' => 'Venc. original ' . ($conta->data_vencimento?->format('d/m/Y') ?? '-') . ' - Encargos inclusos',
+            ],
+        ];
+
+        foreach (preg_split('/[;,\s]+/', (string) ($cliente->email ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $email) {
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($email) <= 50) {
+                $payload['pagador']['email'] = $email;
+                break;
+            }
+        }
+
+        $res = $this->http()->withToken($this->token())
+            ->post("{$this->baseUrl}/cobranca/v3/cobrancas", $payload);
+
+        if ($res->failed()) {
+            throw new Exception('Falha ao gerar cobrança atualizada no Inter: ' . $res->body());
+        }
+
+        $data = $res->json();
+        $codigo = $data['codigoSolicitacao'] ?? null;
+        if (! $codigo) {
+            throw new Exception('Inter não retornou codigoSolicitacao na cobrança atualizada.');
+        }
+
+        $nota = '[' . now('America/Fortaleza')->format('d/m/Y H:i') . '] Pix/Boleto atualizado gerado no Inter: R$ '
+            . number_format($valorAtualizado, 2, ',', '.')
+            . ' (venc. ' . \Carbon\Carbon::parse($novaDataVencimento)->format('d/m/Y') . ')';
+
+        $obsAtual = trim((string) ($conta->observacoes ?? ''));
+        $conta->update([
+            'inter_codigo_solicitacao' => $codigo,
+            'inter_situacao' => 'A_RECEBER',
+            'inter_emitido_em' => now(),
+            'inter_nosso_numero' => null,
+            'inter_linha_digitavel' => null,
+            'inter_pix_copia_cola' => null,
+            'observacoes' => $obsAtual !== '' ? ($nota . "\n" . $obsAtual) : $nota,
+        ]);
+
+        $consulta = $this->consultar($conta->fresh());
+        $conta->refresh();
+        if (blank($conta->inter_pix_copia_cola) && blank($conta->inter_linha_digitavel)) {
+            usleep(900000);
+            $consulta = $this->consultar($conta->fresh());
+        }
+
+        return $consulta;
     }
 
     public function registrarWebhook(string $url): array
