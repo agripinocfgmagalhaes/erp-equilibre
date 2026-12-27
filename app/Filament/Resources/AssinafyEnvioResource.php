@@ -215,12 +215,137 @@ class AssinafyEnvioResource extends Resource
                             }
                         }),
 
+                    Action::make('reenviar_convite')
+                        ->label('Reenviar Convite (E-mail)')
+                        ->icon('heroicon-o-envelope')
+                        ->color('warning')
+                        ->visible(fn (AssinafyEnvio $r) => ! in_array($r->status, ['rascunho', 'erro', 'assinado', 'cancelado', 'recusado'], true)
+                            && $r->documentos->whereNotNull('assinafy_document_id')->isNotEmpty())
+                        ->modalHeading('Reenviar convite de assinatura')
+                        ->modalDescription('Reenvia o e-mail da Assinafy apenas para os signatários que ainda não assinaram, mantendo os mesmos documentos e assinaturas já coletadas.')
+                        ->schema(function (AssinafyEnvio $record) {
+                            $opcoes = collect($record->signatarios_json ?? [])
+                                ->filter(fn ($s) => empty($s['assinado_em']) && ! empty($s['email']))
+                                ->mapWithKeys(fn ($s) => [
+                                    $s['email'] => ($s['nome'] ?? $s['email']) . ' (' . ucfirst((string) ($s['papel'] ?? '-')) . ')',
+                                ])
+                                ->all();
+
+                            return [
+                                Select::make('email_signatario')
+                                    ->label('Destinatário')
+                                    ->placeholder('Todos os signatários pendentes')
+                                    ->options($opcoes)
+                                    ->native(false)
+                                    ->nullable(),
+                            ];
+                        })
+                        ->action(function (AssinafyEnvio $record, array $data) {
+                            try {
+                                $res = app(AssinafyService::class)->reenviarConvites(
+                                    $record,
+                                    $data['email_signatario'] ?? null
+                                );
+
+                                if ($res['enviados'] > 0 && empty($res['erros'])) {
+                                    Notification::make()
+                                        ->title("{$res['enviados']} convite(s) reenviado(s)!")
+                                        ->body(implode(' | ', $res['detalhes']))
+                                        ->success()
+                                        ->send();
+                                } elseif ($res['enviados'] > 0) {
+                                    Notification::make()
+                                        ->title("{$res['enviados']} convite(s) reenviado(s) com avisos")
+                                        ->body(implode(' | ', $res['erros']))
+                                        ->warning()
+                                        ->persistent()
+                                        ->send();
+                                } else {
+                                    Notification::make()
+                                        ->title('Nenhum convite reenviado')
+                                        ->body(implode(' | ', $res['erros']) ?: 'Não há signatários pendentes para reenvio.')
+                                        ->warning()
+                                        ->persistent()
+                                        ->send();
+                                }
+                            } catch (\Throwable $e) {
+                                Notification::make()
+                                    ->title('Erro ao reenviar convite')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->persistent()
+                                    ->send();
+                            }
+                        }),
+
                     Action::make('cobrar_whatsapp')
                         ->label('Cobrar no WhatsApp')
                         ->icon('heroicon-o-chat-bubble-left-ellipsis')
                         ->color('success')
                         ->visible(fn (AssinafyEnvio $r) => $r->linkWhatsappCobranca() !== null && $r->status !== 'assinado')
                         ->url(fn (AssinafyEnvio $r) => $r->linkWhatsappCobranca(), shouldOpenInNewTab: true),
+
+                    Action::make('boas_vindas_whatsapp')
+                        ->label('Boas-vindas (WhatsApp)')
+                        ->icon('heroicon-o-chat-bubble-left-ellipsis')
+                        ->color('success')
+                        ->visible(fn (AssinafyEnvio $r) => $r->status === 'assinado' && $r->linkWhatsappBoasVindas() !== null)
+                        ->url(fn (AssinafyEnvio $r) => $r->linkWhatsappBoasVindas(), shouldOpenInNewTab: true),
+
+                    Action::make('copiar_boas_vindas_whatsapp')
+                        ->label('Copiar Boas-vindas')
+                        ->icon('heroicon-o-clipboard-document-check')
+                        ->color('gray')
+                        ->visible(fn (AssinafyEnvio $r) => $r->status === 'assinado')
+                        ->modalHeading(fn (AssinafyEnvio $r) => "Boas-vindas (WhatsApp) — {$r->unidade} ({$r->empreendimento})")
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Fechar')
+                        ->modalContent(function (AssinafyEnvio $r) {
+                            $msg = e($r->mensagemBoasVindas());
+                            $msgJson = json_encode($r->mensagemBoasVindas(), JSON_UNESCAPED_UNICODE);
+
+                            return new \Illuminate\Support\HtmlString("
+                                <div class=\"space-y-3\">
+                                    <pre class=\"whitespace-pre-wrap rounded-lg bg-gray-100 p-3 text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-200\">{$msg}</pre>
+                                    <div>
+                                        <button type=\"button\"
+                                            onclick='navigator.clipboard.writeText({$msgJson}); this.textContent=\"Copiado!\";'
+                                            class=\"inline-flex items-center rounded-lg bg-slate-700 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-600\">
+                                            Copiar mensagem
+                                        </button>
+                                    </div>
+                                </div>
+                            ");
+                        }),
+
+                    Action::make('copiar_mensagem_whatsapp')
+                        ->label('Copiar Mensagem (WhatsApp)')
+                        ->icon('heroicon-o-clipboard-document')
+                        ->color('gray')
+                        ->visible(fn (AssinafyEnvio $r) => ! in_array($r->status, ['rascunho', 'erro', 'assinado', 'cancelado', 'recusado'], true))
+                        ->modalHeading(fn (AssinafyEnvio $r) => "Mensagem p/ WhatsApp — {$r->unidade} ({$r->empreendimento})")
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Fechar')
+                        ->modalContent(function (AssinafyEnvio $r) {
+                            $msg = $r->mensagemWhatsappCobranca();
+                            $msgEsc = e($msg);
+                            $msgJs = json_encode($msg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+                            return new HtmlString('
+                                <div x-data="{ copiado: false }" style="display:flex;flex-direction:column;gap:10px;">
+                                    <textarea readonly rows="8" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;line-height:1.45;background:#f8fafc;color:#0f172a;resize:vertical;">' . $msgEsc . '</textarea>
+                                    <div style="display:flex;align-items:center;gap:10px;">
+                                        <button type="button"
+                                            x-on:click="navigator.clipboard.writeText(' . e($msgJs) . ').then(() => { copiado = true; setTimeout(() => copiado = false, 2500); })"
+                                            style="padding:8px 14px;border-radius:8px;background:#334155;color:#fff;font-size:13px;font-weight:600;border:none;cursor:pointer;">
+                                            <span x-show="!copiado">Copiar mensagem</span>
+                                            <span x-show="copiado" x-cloak>Copiado!</span>
+                                        </button>
+                                        <span style="font-size:12px;color:#64748b;">Cole direto no grupo do WhatsApp sem gastar cota de e-mail.</span>
+                                    </div>
+                                </div>
+                            ');
+                        }),
 
                     Action::make('vincular_contrato')
                         ->label('Vincular Contrato Existente')
@@ -287,11 +412,28 @@ class AssinafyEnvioResource extends Resource
         foreach (($r->signatarios_json ?? []) as $sig) {
             $vis = ! empty($sig['visualizado_em']) ? \Carbon\Carbon::parse($sig['visualizado_em'])->timezone('America/Fortaleza')->format('d/m H:i') : '—';
             $ass = ! empty($sig['assinado_em']) ? \Carbon\Carbon::parse($sig['assinado_em'])->timezone('America/Fortaleza')->format('d/m H:i') : '—';
+            $emailSig = (string) ($sig['email'] ?? '');
+            $papelSig = (string) ($sig['papel'] ?? '');
+
+            $msgSig = $emailSig !== '' ? $r->mensagemWhatsappParaSignatario($emailSig) : null;
+            $waSig = $emailSig !== '' ? $r->linkWhatsappParaSignatario($emailSig, $papelSig) : null;
+
+            $acoesSig = [];
+            if ($waSig) {
+                $acoesSig[] = '<a href="' . $esc($waSig) . '" target="_blank" style="display:inline-block;padding:3px 8px;border-radius:6px;background:#16a34a;color:#fff;font-size:11px;font-weight:600;text-decoration:none;">WhatsApp</a>';
+            }
+            if ($msgSig) {
+                $msgJs = json_encode($msgSig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $acoesSig[] = '<span x-data="{ ok: false }"><button type="button" x-on:click="navigator.clipboard.writeText(' . $esc($msgJs) . ').then(() => { ok = true; setTimeout(() => ok = false, 2000); })" style="padding:3px 8px;border-radius:6px;background:#334155;color:#fff;font-size:11px;font-weight:600;border:none;cursor:pointer;"><span x-show="!ok">Copiar</span><span x-show="ok" x-cloak>Copiado!</span></button></span>';
+            }
+            $acaoHtml = count($acoesSig) ? '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' . implode('', $acoesSig) . '</div>' : '<span style="color:#94a3b8;">—</span>';
+
             $sigsHtml .= '<tr>'
-                . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;"><strong>' . $esc($sig['nome'] ?? '') . '</strong><br><span style="font-size:11px;color:#64748b;">' . $esc($sig['email'] ?? '') . '</span></td>'
-                . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">' . $esc(ucfirst((string) ($sig['papel'] ?? '-'))) . '</td>'
+                . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;"><strong>' . $esc($sig['nome'] ?? '') . '</strong><br><span style="font-size:11px;color:#64748b;">' . $esc($emailSig) . '</span></td>'
+                . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">' . $esc(ucfirst($papelSig ?: '-')) . '</td>'
                 . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">' . $esc($vis) . '</td>'
                 . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;color:' . ($ass !== '—' ? '#15803d;font-weight:700;' : '#64748b;') . '">' . $esc($ass) . '</td>'
+                . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">' . $acaoHtml . '</td>'
                 . '</tr>';
         }
 
@@ -317,8 +459,8 @@ class AssinafyEnvioResource extends Resource
                 </table>
                 <div style="font-weight:700;margin:14px 0 6px;">Signatários</div>
                 <table style="width:100%;border-collapse:collapse;font-size:12px;">
-                    <thead><tr style="background:#f1f5f9;text-align:left;"><th style="padding:6px 8px;">Nome / E-mail</th><th style="padding:6px 8px;">Papel</th><th style="padding:6px 8px;">Visualizou</th><th style="padding:6px 8px;">Assinou</th></tr></thead>
-                    <tbody>' . ($sigsHtml ?: '<tr><td colspan="4" style="padding:8px;">Signatários serão listados após envio.</td></tr>') . '</tbody>
+                    <thead><tr style="background:#f1f5f9;text-align:left;"><th style="padding:6px 8px;">Nome / E-mail</th><th style="padding:6px 8px;">Papel</th><th style="padding:6px 8px;">Visualizou</th><th style="padding:6px 8px;">Assinou</th><th style="padding:6px 8px;">Ação</th></tr></thead>
+                    <tbody>' . ($sigsHtml ?: '<tr><td colspan="5" style="padding:8px;">Signatários serão listados após envio.</td></tr>') . '</tbody>
                 </table>
                 ' . $obsHtml . '
             </div>
