@@ -226,6 +226,31 @@ class CentralCobranca extends Page implements HasTable
         ];
     }
 
+    public static function queryCobrarHoje(): Builder
+    {
+        $hoje = Carbon::today('America/Fortaleza')->toDateString();
+        $regra = self::sqlCobrarHoje($hoje);
+
+        return Cliente::query()
+            ->joinSub(self::subqueryCobranca($hoje), 'cob', 'cob.cliente_id', '=', 'clientes.id')
+            ->leftJoinSub(self::subqueryInteracoes(), 'ci_agg', 'ci_agg.cliente_id', '=', 'clientes.id')
+            ->select([
+                'clientes.*',
+                'cob.qtd_parcelas_atraso',
+                'cob.qtd_parcelas_d30',
+                'cob.max_dias_atraso',
+                'cob.vencimento_mais_antigo',
+                'cob.total_vencido_original',
+                'cob.total_vencido_atualizado',
+                DB::raw('COALESCE(ci_agg.qtd_interacoes, 0) as qtd_interacoes'),
+                'ci_agg.ultimo_contato_em',
+                'ci_agg.ultimo_contato_data',
+                'ci_agg.ultimo_resultado',
+                'ci_agg.ultima_promessa_data',
+            ])
+            ->whereRaw("({$regra['sql']}) = 1", $regra['bindings']);
+    }
+
     protected function queryTabela(): Builder
     {
         $hoje = Carbon::today('America/Fortaleza')->toDateString();

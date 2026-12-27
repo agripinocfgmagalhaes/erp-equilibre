@@ -173,6 +173,24 @@ class ContratoVendaResource extends Resource
         ->recordActions([
             \Filament\Actions\ActionGroup::make([
                 VerDossieClienteAction::make(),
+
+                Action::make('baixar_contrato')
+                    ->label(fn (ContratoVenda $record) => filled($record->documentoAssinafy('contrato')?->pdf_assinado_path)
+                        ? 'Contrato Assinado (PDF)'
+                        : 'Contrato Original (PDF)')
+                    ->icon('heroicon-o-document-text')
+                    ->color(fn (ContratoVenda $record) => filled($record->documentoAssinafy('contrato')?->pdf_assinado_path) ? 'success' : 'gray')
+                    ->visible(fn (ContratoVenda $record) => $record->linkDocumentoAssinafy('contrato') !== null)
+                    ->url(fn (ContratoVenda $record) => $record->linkDocumentoAssinafy('contrato'), shouldOpenInNewTab: true),
+
+                Action::make('baixar_confissao')
+                    ->label(fn (ContratoVenda $record) => filled($record->documentoAssinafy('confissao_divida')?->pdf_assinado_path)
+                        ? 'Confissão Assinada (PDF)'
+                        : 'Confissão Original (PDF)')
+                    ->icon('heroicon-o-document-check')
+                    ->color(fn (ContratoVenda $record) => filled($record->documentoAssinafy('confissao_divida')?->pdf_assinado_path) ? 'success' : 'gray')
+                    ->visible(fn (ContratoVenda $record) => $record->linkDocumentoAssinafy('confissao_divida') !== null)
+                    ->url(fn (ContratoVenda $record) => $record->linkDocumentoAssinafy('confissao_divida'), shouldOpenInNewTab: true),
                 Action::make('alterarVencimentos')->label('Alterar Vencimentos')->icon('heroicon-o-calendar')->color('gray')
                 ->visible(fn (ContratoVenda $record) => \App\Models\ContaReceber::where('contrato_venda_id', $record->id)->where('status', 'aberto')->exists())
                 ->schema(function (ContratoVenda $record) {

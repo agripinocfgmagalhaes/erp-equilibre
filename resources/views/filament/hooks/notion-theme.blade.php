@@ -859,3 +859,27 @@
         window.addEventListener('resize', scheduleAlign);
     })();
 </script>
+
+<style>
+    /* meus-favoritos-widget-headers */
+    .fi-ta-ctn:has(.fav-h-azul) { border-top: 3px solid #3b82f6 !important; }
+    .fi-ta-header:has(.fav-h-azul) { background-color: rgba(59, 130, 246, 0.08) !important; }
+    .fav-h-azul { color: #1d4ed8 !important; }
+
+    .fi-ta-ctn:has(.fav-h-vermelho) { border-top: 3px solid #e11d48 !important; }
+    .fi-ta-header:has(.fav-h-vermelho) { background-color: rgba(225, 29, 72, 0.08) !important; }
+    .fav-h-vermelho { color: #be123c !important; }
+
+    .fi-ta-ctn:has(.fav-h-verde) { border-top: 3px solid #10b981 !important; }
+    .fi-ta-header:has(.fav-h-verde) { background-color: rgba(16, 185, 129, 0.08) !important; }
+    .fav-h-verde { color: #047857 !important; }
+
+    html.dark .fi-ta-header:has(.fav-h-azul) { background-color: rgba(59, 130, 246, 0.14) !important; }
+    html.dark .fav-h-azul { color: #93c5fd !important; }
+
+    html.dark .fi-ta-header:has(.fav-h-vermelho) { background-color: rgba(225, 29, 72, 0.14) !important; }
+    html.dark .fav-h-vermelho { color: #fda4af !important; }
+
+    html.dark .fi-ta-header:has(.fav-h-verde) { background-color: rgba(16, 185, 129, 0.14) !important; }
+    html.dark .fav-h-verde { color: #6ee7b7 !important; }
+</style>

@@ -22,6 +22,35 @@ class ContratoVenda extends Model
     public function cliente(): BelongsTo { return $this->belongsTo(Cliente::class); }
     public function corretor(): BelongsTo { return $this->belongsTo(Corretor::class); }
     public function contasReceber(): HasMany { return $this->hasMany(ContaReceber::class); }
+
+    public function assinafyEnvios(): HasMany
+    {
+        return $this->hasMany(AssinafyEnvio::class, 'contrato_venda_id');
+    }
+
+    public function documentoAssinafy(string $tipo): ?AssinafyDocumento
+    {
+        $envio = $this->assinafyEnvios()->with('documentos')->latest('id')->first();
+        if (! $envio) {
+            return null;
+        }
+
+        return $envio->documentos
+            ->where('tipo', $tipo)
+            ->first(fn (AssinafyDocumento $d) => filled($d->pdf_assinado_path) || filled($d->pdf_original_path));
+    }
+
+    public function linkDocumentoAssinafy(string $tipo): ?string
+    {
+        $doc = $this->documentoAssinafy($tipo);
+        if (! $doc) {
+            return null;
+        }
+
+        $versao = filled($doc->pdf_assinado_path) ? 'assinado' : 'original';
+
+        return url("/assinafy/documentos/{$doc->id}/download/{$versao}");
+    }
     public function getValorRepasseAttribute(): float { return (float) $this->valor_fgts + (float) $this->valor_financiamento + (float) $this->valor_subsidio; }
     public static function gerarNumero(?string $identificacaoUnidade = null): string
     {
