@@ -86,4 +86,39 @@ class InterExtratoService
         }
         return $res->json();
     }
+
+    public function buscarExtratoCompleto(string $dataInicio, string $dataFim, int $pagina = 0, int $tamanhoPagina = 100): array
+    {
+        $res = $this->http()->withToken($this->token())
+            ->get("{$this->baseUrl}/banking/v2/extrato/completo", [
+                'dataInicio' => $dataInicio,
+                'dataFim' => $dataFim,
+                'pagina' => $pagina,
+                'tamanhoPagina' => $tamanhoPagina,
+            ]);
+
+        if ($res->failed()) {
+            throw new Exception('Falha ao consultar extrato completo: ' . $res->body());
+        }
+
+        return $res->json() ?? [];
+    }
+
+    public function buscarTodasTransacoesCompletas(string $dataInicio, string $dataFim, int $maxPaginas = 20): array
+    {
+        $todas = [];
+        for ($pagina = 0; $pagina < $maxPaginas; $pagina++) {
+            $resp = $this->buscarExtratoCompleto($dataInicio, $dataFim, $pagina, 100);
+            $lote = $resp['transacoes'] ?? [];
+            if (! is_array($lote) || empty($lote)) {
+                break;
+            }
+            array_push($todas, ...$lote);
+            if (($resp['ultimaPagina'] ?? true) === true) {
+                break;
+            }
+        }
+
+        return $todas;
+    }
 }

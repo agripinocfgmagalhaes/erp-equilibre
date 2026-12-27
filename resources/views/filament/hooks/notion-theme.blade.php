@@ -546,3 +546,316 @@
         document.addEventListener('livewire:navigated', bindSidebarHover);
     })();
 </script>
+
+<style>
+    /* Favoritos na sidebar estilo Notion */
+    .fi-sidebar-item {
+        position: relative !important;
+    }
+
+    .fi-sidebar-item .erp-fav-star {
+        position: absolute;
+        right: 0.45rem;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 10;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.5rem;
+        height: 1.5rem;
+        border: 0;
+        background: transparent;
+        border-radius: 0.375rem;
+        color: #94a3b8;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+        padding: 0;
+        line-height: 1;
+        font-size: 0.9rem;
+    }
+
+    .fi-sidebar-item:hover .erp-fav-star,
+    .fi-sidebar-item .erp-fav-star.is-fav {
+        opacity: 1;
+    }
+
+    .fi-sidebar-item .erp-fav-star:hover {
+        background-color: rgba(148, 163, 184, 0.18);
+        color: #f59e0b;
+    }
+
+    .fi-sidebar-item .erp-fav-star.is-fav {
+        color: #f59e0b;
+    }
+
+    .fi-sidebar-open .fi-sidebar-item-btn {
+        padding-right: 2rem !important;
+    }
+
+    .erp-fav-group {
+        padding-bottom: 0.5rem;
+        margin-bottom: 0.5rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .erp-fav-group-label {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.25rem 0.75rem 0.35rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+
+    @media (min-width: 1024px) {
+        .fi-sidebar:not(.fi-sidebar-open) .erp-fav-star,
+        .fi-sidebar:not(.fi-sidebar-open) .erp-fav-group-label {
+            display: none !important;
+        }
+    }
+</style>
+
+@auth
+<script>
+    (function () {
+        if (!Array.isArray(window.__erpMenuFavorites)) {
+            window.__erpMenuFavorites = @json(auth()->user()->menu_favorites ?? []);
+        }
+
+        const SAVE_URL = @json(route('erp.menu-favorites.save'));
+        const CSRF_TOKEN = @json(csrf_token());
+
+        function normalizePath(href) {
+            try {
+                const u = new URL(href, window.location.origin);
+                return u.pathname.replace(/\/+$/, '') || '/';
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function saveFavorites(list) {
+            fetch(SAVE_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': CSRF_TOKEN,
+                },
+                body: JSON.stringify({ favorites: list }),
+            }).catch(() => {});
+        }
+
+        function toggleFavorite(path) {
+            const idx = window.__erpMenuFavorites.indexOf(path);
+            if (idx >= 0) {
+                window.__erpMenuFavorites.splice(idx, 1);
+            } else {
+                window.__erpMenuFavorites.push(path);
+            }
+            saveFavorites(window.__erpMenuFavorites);
+            renderSidebarFavorites();
+        }
+
+        function createStarButton(path, isFav) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'erp-fav-star' + (isFav ? ' is-fav' : '');
+            btn.title = isFav ? 'Remover dos favoritos' : 'Fixar nos favoritos';
+            btn.setAttribute('aria-label', btn.title);
+            btn.textContent = isFav ? '★' : '☆';
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleFavorite(path);
+            });
+            return btn;
+        }
+
+        function renderSidebarFavorites() {
+            const navGroups = document.querySelector('.fi-sidebar-nav-groups');
+            if (!navGroups) return;
+
+            // Remove grupo antigo de favoritos para reconstruir limpo
+            const oldGroup = navGroups.querySelector('[data-erp-fav-group="1"]');
+            if (oldGroup) oldGroup.remove();
+
+            const itemMap = new Map();
+            const originalItems = navGroups.querySelectorAll('.fi-sidebar-item');
+
+            originalItems.forEach((item) => {
+                const link = item.querySelector('a.fi-sidebar-item-btn');
+                if (!link) return;
+
+                const path = normalizePath(link.getAttribute('href') || link.href);
+                if (!path) return;
+
+                if (!itemMap.has(path)) {
+                    itemMap.set(path, item);
+                }
+
+                const isFav = window.__erpMenuFavorites.includes(path);
+                const existingStar = item.querySelector(':scope > .erp-fav-star');
+                if (existingStar) existingStar.remove();
+
+                item.appendChild(createStarButton(path, isFav));
+            });
+
+            // Monta o grupo Favoritos no topo se houver itens validos
+            const validFavs = window.__erpMenuFavorites.filter((p) => itemMap.has(p));
+            if (validFavs.length === 0) return;
+
+            const groupLi = document.createElement('li');
+            groupLi.className = 'fi-sidebar-group erp-fav-group';
+            groupLi.dataset.erpFavGroup = '1';
+
+            const labelDiv = document.createElement('div');
+            labelDiv.className = 'erp-fav-group-label';
+            labelDiv.innerHTML = '<span style="color:#f59e0b;">★</span><span>Favoritos</span>';
+            groupLi.appendChild(labelDiv);
+
+            const ul = document.createElement('ul');
+            ul.className = 'fi-sidebar-group-items';
+
+            validFavs.forEach((path) => {
+                const origItem = itemMap.get(path);
+                const origLink = origItem.querySelector('a.fi-sidebar-item-btn');
+                if (!origLink) return;
+
+                const li = document.createElement('li');
+                li.className = origItem.className;
+
+                const clonedLink = origLink.cloneNode(true);
+                clonedLink.removeAttribute('id');
+                li.appendChild(clonedLink);
+                li.appendChild(createStarButton(path, true));
+
+                ul.appendChild(li);
+            });
+
+            groupLi.appendChild(ul);
+            navGroups.prepend(groupLi);
+        }
+
+        document.addEventListener('DOMContentLoaded', renderSidebarFavorites);
+        document.addEventListener('livewire:navigated', () => setTimeout(renderSidebarFavorites, 30));
+    })();
+</script>
+@endauth
+
+<style>
+    .erp-group-col-td {
+        position: relative !important;
+    }
+
+    .erp-group-col-val {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        pointer-events: none;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #334155;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding-inline: 0.75rem;
+        box-sizing: border-box;
+    }
+
+    .dark .erp-group-col-val {
+        color: #e2e8f0;
+    }
+</style>
+
+<script>
+    /* Alinha Qtd (Unidade) e Total (Valor) nas colunas do cabecalho de grupo */
+    (function () {
+        const PATTERN = /^(.*?)\s+—\s+(\d+\s+unidades?)\s+•\s+(R\$\s*[\d.,]+)$/;
+
+        function alignGroupSummaries() {
+            document.querySelectorAll('.fi-ta-table').forEach((table) => {
+                const headers = Array.from(table.querySelectorAll('thead th'));
+                if (!headers.length) return;
+
+                let thUnidade = null;
+                let thValor = null;
+
+                headers.forEach((th) => {
+                    const txt = (th.textContent || '').trim().toLowerCase();
+                    if (!thUnidade && txt.startsWith('unidade')) thUnidade = th;
+                    if (!thValor && txt.startsWith('valor')) thValor = th;
+                });
+
+                if (!thUnidade && !thValor) return;
+
+                table.querySelectorAll('tbody tr td[colspan]').forEach((td) => {
+                    if (!td.dataset.erpGroupQtd) {
+                        const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+                        let node;
+                        while ((node = walker.nextNode())) {
+                            const match = node.nodeValue.trim().match(PATTERN);
+                            if (match) {
+                                node.nodeValue = match[1];
+                                td.dataset.erpGroupQtd = match[2];
+                                td.dataset.erpGroupTotal = match[3];
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!td.dataset.erpGroupQtd) return;
+
+                    td.classList.add('erp-group-col-td');
+                    const tdRect = td.getBoundingClientRect();
+
+                    const upsertSpan = (key, text, th, align) => {
+                        let span = td.querySelector(`.erp-group-col-val[data-col="${key}"]`);
+                        if (!th || th.offsetParent === null) {
+                            if (span) span.remove();
+                            return;
+                        }
+                        if (!span) {
+                            span = document.createElement('span');
+                            span.className = 'erp-group-col-val';
+                            span.dataset.col = key;
+                            td.appendChild(span);
+                        }
+                        const thRect = th.getBoundingClientRect();
+                        span.textContent = text;
+                        span.style.left = (thRect.left - tdRect.left) + 'px';
+                        span.style.width = thRect.width + 'px';
+                        span.style.textAlign = align;
+                    };
+
+                    upsertSpan('unidade', td.dataset.erpGroupQtd, thUnidade, 'left');
+                    upsertSpan('valor', td.dataset.erpGroupTotal, thValor, 'right');
+                });
+            });
+        }
+
+        let rafId = null;
+        function scheduleAlign() {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(alignGroupSummaries);
+        }
+
+        const observer = new MutationObserver(scheduleAlign);
+
+        function init() {
+            scheduleAlign();
+            observer.disconnect();
+            const main = document.querySelector('.fi-main') || document.body;
+            observer.observe(main, { childList: true, subtree: true });
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+        document.addEventListener('livewire:navigated', () => setTimeout(init, 40));
+        window.addEventListener('resize', scheduleAlign);
+    })();
+</script>

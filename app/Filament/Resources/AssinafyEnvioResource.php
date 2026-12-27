@@ -124,12 +124,12 @@ class AssinafyEnvioResource extends Resource
                     ->badge()
                     ->color(fn (AssinafyEnvio $r) => $r->contrato_venda_id ? 'success' : 'gray')
                     ->url(fn (AssinafyEnvio $r) => $r->contrato_venda_id
-                        ? ContratoVendaResource::getUrl('edit', ['record' => $r->contrato_venda_id])
+                        ? ContratoVendaResource::getUrl('index', ['tableSearch' => $r->contratoVenda?->numero ?: $r->unidade])
                         : null),
 
                 TextColumn::make('enviado_em')
                     ->label('Enviado em')
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime('d/m/Y H:i', timezone: 'America/Fortaleza')
                     ->sortable()
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -285,8 +285,8 @@ class AssinafyEnvioResource extends Resource
 
         $sigsHtml = '';
         foreach (($r->signatarios_json ?? []) as $sig) {
-            $vis = ! empty($sig['visualizado_em']) ? \Carbon\Carbon::parse($sig['visualizado_em'])->format('d/m H:i') : '—';
-            $ass = ! empty($sig['assinado_em']) ? \Carbon\Carbon::parse($sig['assinado_em'])->format('d/m H:i') : '—';
+            $vis = ! empty($sig['visualizado_em']) ? \Carbon\Carbon::parse($sig['visualizado_em'])->timezone('America/Fortaleza')->format('d/m H:i') : '—';
+            $ass = ! empty($sig['assinado_em']) ? \Carbon\Carbon::parse($sig['assinado_em'])->timezone('America/Fortaleza')->format('d/m H:i') : '—';
             $sigsHtml .= '<tr>'
                 . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;"><strong>' . $esc($sig['nome'] ?? '') . '</strong><br><span style="font-size:11px;color:#64748b;">' . $esc($sig['email'] ?? '') . '</span></td>'
                 . '<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">' . $esc(ucfirst((string) ($sig['papel'] ?? '-'))) . '</td>'
@@ -296,7 +296,7 @@ class AssinafyEnvioResource extends Resource
         }
 
         $ultimoEv = $r->ultimo_evento_em
-            ? $r->ultimo_evento_em->format('d/m/Y H:i') . ' (' . $esc($r->ultimo_evento_tipo ?: 'sync') . ')'
+            ? $r->ultimo_evento_em->copy()->timezone('America/Fortaleza')->format('d/m/Y H:i') . ' (' . $esc($r->ultimo_evento_tipo ?: 'sync') . ')'
             : 'Nenhum evento ainda';
 
         $obsHtml = filled($r->observacoes)

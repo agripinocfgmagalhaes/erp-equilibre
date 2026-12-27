@@ -30,6 +30,7 @@ class ContaPagarService
         DB::transaction(function () use ($conta, $valorPago, $dataPagamento, $contaBancariaId) {
             $conta->update([
                 'valor_pago' => $valorPago,
+                'juros_multa' => max(0, round($valorPago - (float) $conta->valor, 2)),
                 'data_pagamento' => $dataPagamento,
                 'conta_bancaria_id' => $contaBancariaId,
                 'status' => $valorPago >= (float) $conta->valor ? 'pago' : 'aberto',

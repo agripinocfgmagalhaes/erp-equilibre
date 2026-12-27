@@ -35,6 +35,7 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'menu_favorites' => 'array',
             'table_column_preferences' => 'array',
         ];
     }

@@ -3,6 +3,9 @@
 namespace App\Filament\Resources\ContratoVendaResource\Pages;
 
 use App\Filament\Resources\ContratoVendaResource;
+use App\Models\ContratoVenda;
+use Filament\Schemas\Components\Tabs\Tab;
+use Illuminate\Database\Eloquent\Builder;
 use App\Services\ImportarContratoPlanilhaService;
 use Asmit\ResizedColumn\HasResizableColumn;
 use Filament\Actions\Action;
@@ -61,6 +64,26 @@ class ListContratosVenda extends ListRecords
                 ->slideOver()
                 ->modalWidth('4xl')
                 ->label('+ Novo Contrato'),
+        ];
+    }
+
+    public function getTabs(): array
+    {
+        return [
+            'todos' => Tab::make('Todos')
+                ->badge(fn () => ContratoVenda::count()),
+            'ativo' => Tab::make('Ativos')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'ativo'))
+                ->badge(fn () => ContratoVenda::where('status', 'ativo')->count())
+                ->badgeColor('success'),
+            'distratado' => Tab::make('Distratados')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'distratado'))
+                ->badge(fn () => ContratoVenda::where('status', 'distratado')->count())
+                ->badgeColor('warning'),
+            'cancelado' => Tab::make('Cancelados')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'cancelado'))
+                ->badge(fn () => ContratoVenda::where('status', 'cancelado')->count())
+                ->badgeColor('danger'),
         ];
     }
 }

@@ -38,6 +38,7 @@ class FornecedorResource extends Resource
             TextInput::make('email')->label('E-mail')->email()->maxLength(100),
             TextInput::make('telefone')->label('Telefone')->maxLength(20),
             TextInput::make('contato')->label('Contato')->maxLength(100),
+            TextInput::make('pix')->label('Chave Pix')->maxLength(150),
             Textarea::make('observacoes')->label('Observações')->rows(2)->columnSpanFull(),
             Toggle::make('ativo')->label('Ativo')->default(true),
         ])->columns(2);
@@ -49,6 +50,7 @@ class FornecedorResource extends Resource
             TextColumn::make('cnpj')->sortable()->label('CNPJ')->placeholder('—'),
             TextColumn::make('telefone')->sortable()->label('Telefone')->placeholder('—'),
             TextColumn::make('contato')->sortable()->label('Contato')->placeholder('—'),
+            TextColumn::make('pix')->label('Pix')->searchable()->placeholder('—')->toggleable(),
             IconColumn::make('ativo')->sortable()->label('Ativo')->boolean(),
         ])
         ->filters([TernaryFilter::make('ativo')->trueLabel('Ativos')->falseLabel('Inativos')])

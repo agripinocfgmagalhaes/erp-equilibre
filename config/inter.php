@@ -9,4 +9,5 @@ return [
     'key_path' => env('INTER_KEY_PATH'),
     'cedente_cnpj' => env('INTER_CEDENTE_CNPJ'),
     'scope' => 'boleto-cobranca.write boleto-cobranca.read',
+    'webhook_token' => env('INTER_WEBHOOK_TOKEN'),
 ];

@@ -60,3 +60,17 @@ Route::post('/integracoes/assinafy/enviar', [\App\Http\Controllers\AssinafyBridg
 Route::get('/assinafy/documentos/{documento}/download/{versao?}', [\App\Http\Controllers\AssinafyBridgeController::class, 'download'])
     ->name('assinafy.documento.download')
     ->middleware('auth');
+
+// Salvar favoritos do menu lateral por usuário
+Route::post('/erp/menu-favorites', function (\Illuminate\Http\Request $request) {
+    $favorites = collect($request->input('favorites', []))
+        ->filter(fn ($item) => is_string($item) && str_starts_with($item, '/'))
+        ->unique()
+        ->take(20)
+        ->values()
+        ->all();
+
+    $request->user()->forceFill(['menu_favorites' =>$favorites])->saveQuietly();
+
+    return response()->json(['ok' => true, 'favorites' => $favorites]);
+})->name('erp.menu-favorites.save')->middleware('auth');
