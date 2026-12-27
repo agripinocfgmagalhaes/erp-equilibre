@@ -184,6 +184,7 @@ class ContratoFinanceiroService
             $parcelasRestituicao, $primeiroVencimentoRestituicao, $planoContaDespesaId, $motivo, $projetoId
         ) {
             $cancelados = $contrato->cancelarTitulosAbertos();
+            $reclassificados = $contrato->reclassificarTitulosPagosDistrato();
 
             $resumo = sprintf(
                 '[%s] DISTRATO: Pago pelo cliente: R$ %s | Retenção contratual: R$ %s | Outras deduções: R$ %s | Restituição líquida: R$ %s%s',
@@ -229,6 +230,7 @@ class ContratoFinanceiroService
 
             return [
                 'cancelados' => $cancelados,
+                'reclassificados' => $reclassificados,
                 'total_pago' => $totalPago,
                 'valor_restituir' => $valorRestituir,
                 'cp_geradas' => $qtdCp,

@@ -1,6 +1,9 @@
 <?php
 namespace App\Filament\Resources;
 
+use Filament\Tables\Columns\Summarizers\Count;
+use Filament\Tables\Columns\Summarizers\Sum;
+
 use Filament\Tables\Grouping\Group;
 
 use App\Filament\Actions\VerDossieClienteAction;
@@ -136,6 +139,34 @@ class ContratoVendaResource extends Resource
         ->groups([
             Group::make('unidade.projeto.nome')
                 ->label('Projeto')
+                ->titlePrefixedWithLabel(false)
+                ->getTitleFromRecordUsing(function ($record, $livewire) {
+                    static $totais = null;
+                    if ($totais === null) {
+                        $totais = (clone $livewire->getFilteredTableQuery())
+                            ->reorder()
+                            ->with('unidade:id,projeto_id')
+                            ->get(['id', 'unidade_id', 'valor_venda'])
+                            ->groupBy(fn ($c) => $c->unidade?->projeto_id ?? 0)
+                            ->map(fn ($items) => [
+                                'qtd' => $items->count(),
+                                'total' => $items->sum('valor_venda'),
+                            ]);
+                    }
+
+                    $projeto = $record->unidade?->projeto;
+                    $nome = $projeto?->nome ?? 'Sem Projeto';
+                    $info = $totais[$projeto?->id ?? 0] ?? null;
+
+                    if (! $info) {
+                        return $nome;
+                    }
+
+                    $qtd = $info['qtd'];
+                    $total = 'R$ ' . number_format((float) $info['total'], 2, ',', '.');
+
+                    return "{$nome} — {$qtd} " . ($qtd === 1 ? 'unidade' : 'unidades') . " • {$total}";
+                })
                 ->collapsible(),
         ])
         ->filters([SelectFilter::make('status')->options(['ativo' => 'Ativo', 'distratado' => 'Distratado', 'cancelado' => 'Cancelado'])])
@@ -290,7 +321,7 @@ class ContratoVendaResource extends Resource
             Action::make('distratar')->label('Distratar')->icon('heroicon-o-x-circle')->color('danger')
                 ->visible(fn (ContratoVenda $record) => $record->status === 'ativo' && (auth()->user()?->can('Distratar:ContratoVenda') ?? true))
                 ->modalHeading(fn (ContratoVenda $record) => "Distrato Guiado — {$record->numero}")
-                ->modalDescription('Cancela todas as parcelas/boletos em aberto, libera a unidade para disponível e gera a Conta a Pagar de restituição ao cliente (se houver saldo a devolver).')
+                ->modalDescription('Cancela parcelas/boletos em aberto, reclassifica parcelas já pagas para Outras Receitas não Operacionais (sem documento), libera a unidade e gera a Conta a Pagar de restituição (se houver saldo a devolver).')
                 ->modalWidth('2xl')
                 ->fillForm(function (ContratoVenda $record) {
                     $pago = round((float) ContaReceber::where('contrato_venda_id', $record->id)->sum('valor_recebido'), 2);
@@ -346,7 +377,7 @@ class ContratoVendaResource extends Resource
                             $data['plano_conta_id'] ?? null,
                             $data['motivo'] ?? null
                         );
-                        $msg = "Unidade liberada, {$res['cancelados']} título(s) cancelado(s).";
+                        $msg = "Unidade liberada, {$res['cancelados']} título(s) cancelado(s)" . (! empty($res['reclassificados']) ? ", {$res['reclassificados']} pago(s) reclassificado(s) para Outras Receitas" : '') . ".";
                         if ($res['cp_geradas'] > 0) {
                             $msg .= " Gerada(s) {$res['cp_geradas']} parcela(s) de restituição totalizando R$ " . number_format($res['valor_restituir'], 2, ',', '.') . ".";
                         }

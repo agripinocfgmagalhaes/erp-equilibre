@@ -22,7 +22,7 @@ class PlanilhaSyncController extends Controller
         $empresa = Str::ascii(mb_strtolower((string) $request->query('empresa', 'equilibre')));
         $apenasMivicon = in_array($empresa, ['mivicon', 'sr_mivicon', 'srmivicon'], true);
 
-        $query = ContaReceber::with(['projeto', 'planoConta', 'cliente', 'contaBancaria'])
+        $query = ContaReceber::with(['projeto', 'planoConta', 'cliente', 'contaBancaria', 'contratoVenda:id,status'])
             ->when($desde, fn ($q) => $q->whereDate('updated_at', '>=', $desde))
             ->orderBy('data_vencimento')
             ->orderBy('id');
@@ -64,8 +64,9 @@ class PlanilhaSyncController extends Controller
                         'data'           => $dataRef ? $dataRef->format('d/m/Y') : now()->format('d/m/Y'),
                         'descricao'      => (string) ($c->descricao ?? ''),
                         'valor_original' => $valorTotal,
-                        'entrada'        => $valorRef,
-                        'pago'           => $pago,
+                        'entrada'                 => $valorRef,
+                        'pago'                    => $pago,
+                        'reclassificado_distrato' => $pago && $c->contratoVenda !== null && in_array($c->contratoVenda->status, ['distratado', 'cancelado'], true) && trim((string) ($c->numero_documento ?? '')) === '',
                     ]),
                 ];
             })
