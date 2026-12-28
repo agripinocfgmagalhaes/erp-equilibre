@@ -148,18 +148,10 @@ class InterBoletoService
             'inter_nosso_numero' => $data['boleto']['nossoNumero'] ?? $conta->inter_nosso_numero,
             'inter_linha_digitavel' => $data['boleto']['linhaDigitavel'] ?? $conta->inter_linha_digitavel,
             'inter_pix_copia_cola' => $data['pix']['pixCopiaECola'] ?? $conta->inter_pix_copia_cola,
+            'inter_txid' => $data['pix']['txid'] ?? $data['cobranca']['txid'] ?? $data['txid'] ?? $conta->inter_txid,
         ]);
 
-        if (($data['cobranca']['situacao'] ?? null) === 'RECEBIDO' && ! in_array($conta->status, ['recebido', 'cancelado'], true)) {
-            // baixa pelo valor realmente recebido pelo Inter (inclui multa/juros); a diferença vira juros_multa
-            $recebido = (float) ($data['cobranca']['valorTotalRecebido'] ?? $data['cobranca']['valorTotalRecebimento'] ?? 0);
-            $pago = round($recebido - (float) $conta->valor_recebido, 2);
-            if ($pago <= 0) {
-                $pago = round((float) $conta->valor - (float) $conta->valor_recebido, 2);
-            }
-            $dataPagamento = substr((string) ($data['cobranca']['dataSituacao'] ?? now()->toDateString()), 0, 10);
-            app(\App\Services\Financeiro\ContaReceberService::class)->darBaixa($conta->fresh(), $pago, $dataPagamento, null, true);
-        }
+        // Baixa financeira ocorre exclusivamente na conciliação do extrato bancário (ou manualmente).
 
         return $data;
     }
@@ -229,7 +221,7 @@ class InterBoletoService
         }
         $conta->update([
             'inter_codigo_solicitacao' => null, 'inter_situacao' => null, 'inter_emitido_em' => null,
-            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_conta_id' => null,
+            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_txid' => null, 'inter_conta_id' => null,
         ]);
     }
 
@@ -249,7 +241,7 @@ class InterBoletoService
         }
         $conta->update($novos + [
             'inter_codigo_solicitacao' => null, 'inter_situacao' => null, 'inter_emitido_em' => null,
-            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_conta_id' => null,
+            'inter_nosso_numero' => null, 'inter_linha_digitavel' => null, 'inter_pix_copia_cola' => null, 'inter_txid' => null, 'inter_conta_id' => null,
         ]);
         $res = $this->emitir($conta->fresh(), true);
         if ($antigo && $conta->fresh()->inter_codigo_solicitacao === $antigo) {
@@ -299,7 +291,7 @@ class InterBoletoService
             $this->consultar($conta);
             $conta->refresh();
             if ($conta->status === 'recebido' || $conta->inter_situacao === 'RECEBIDO') {
-                throw new Exception('Este título já consta como RECEBIDO no Inter e foi baixado.');
+                throw new Exception('Este título já consta como RECEBIDO no Inter; aguarde a importação do extrato para baixa automática.');
             }
             if (! in_array($conta->inter_situacao, ['CANCELADO', 'EXPIRADO'], true)) {
                 $this->cancelar($conta, 'ACERTOS');
@@ -360,6 +352,7 @@ class InterBoletoService
             'inter_nosso_numero' => null,
             'inter_linha_digitavel' => null,
             'inter_pix_copia_cola' => null,
+            'inter_txid' => null,
             'observacoes' => $obsAtual !== '' ? ($nota . "\n" . $obsAtual) : $nota,
         ]);
 

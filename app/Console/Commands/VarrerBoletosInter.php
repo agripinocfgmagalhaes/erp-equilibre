@@ -10,13 +10,17 @@ use Illuminate\Support\Facades\Log;
 class VarrerBoletosInter extends Command
 {
     protected $signature = 'boletos:varrer-inter {--limite=150 : Maximo de titulos por execucao}';
-    protected $description = 'Reconsulta no Banco Inter todos os boletos emitidos ainda em aberto/vencido/parcial para capturar baixas perdidas pelo webhook';
+    protected $description = 'Reconsulta no Banco Inter boletos em aberto para atualizar situacao, nosso numero e txid (sem dar baixa financeira)';
 
     public function handle(InterBoletoService $service): int
     {
         $titulos = ContaReceber::whereNotNull('inter_codigo_solicitacao')
             ->whereNotIn('status', ['recebido', 'cancelado'])
-            ->whereNotIn('inter_situacao', ['RECEBIDO', 'CANCELADO', 'EXPIRADO'])
+            ->where(function ($q) {
+                $q->whereNull('inter_situacao')
+                  ->orWhereNotIn('inter_situacao', ['RECEBIDO', 'CANCELADO', 'EXPIRADO'])
+                  ->orWhereNull('inter_txid');
+            })
             ->orderBy('data_vencimento')
             ->limit((int) $this->option('limite'))
             ->get();
@@ -27,19 +31,19 @@ class VarrerBoletosInter extends Command
         }
 
         $this->info("Verificando {$titulos->count()} boleto(s) no Inter...");
-        $baixados = 0;
+        $recebidosInter = 0;
         $atualizados = 0;
         $erros = 0;
 
         foreach ($titulos as $titulo) {
             try {
-                $statusAntes = $titulo->status;
+                $situacaoAntes = (string) ($titulo->inter_situacao ?? '');
                 $service->consultar($titulo);
                 $titulo->refresh();
 
-                if ($statusAntes !== 'recebido' && $titulo->status === 'recebido') {
-                    $baixados++;
-                    $this->info("BAIXADO: #{$titulo->id} ({$titulo->descricao})");
+                if ($situacaoAntes !== 'RECEBIDO' && $titulo->inter_situacao === 'RECEBIDO') {
+                    $recebidosInter++;
+                    $this->info("RECEBIDO NO INTER (aguardando extrato): #{$titulo->id} ({$titulo->descricao})");
                 } else {
                     $atualizados++;
                 }
@@ -50,7 +54,7 @@ class VarrerBoletosInter extends Command
             }
         }
 
-        $this->info("Concluido: {$baixados} baixado(s), {$atualizados} consultado(s), {$erros} erro(s).");
+        $this->info("Concluido: {$recebidosInter} marcado(s) RECEBIDO no Inter, {$atualizados} consultado(s), {$erros} erro(s).");
         return self::SUCCESS;
     }
 }

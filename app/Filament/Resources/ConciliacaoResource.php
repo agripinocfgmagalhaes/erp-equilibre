@@ -107,7 +107,7 @@ class ConciliacaoResource extends Resource
                         } elseif ($data['destino'] === 'vincular_cr') {
                             $conta = \App\Models\ContaReceber::find($data['titulo_id']);
                             if (! $conta || \App\Models\LancamentoBancario::tituloCoberto('entrada', $conta, $record->id)) { \Filament\Notifications\Notification::make()->title('Título já coberto por outro lançamento do extrato (ou não selecionado)')->danger()->send(); return; }
-                            \App\Models\ContaReceber::withoutEvents(fn () => $conta?->update(['status' => 'recebido', 'valor_recebido' => $record->valor, 'data_recebimento' => $record->data]));
+                            \App\Models\ContaReceber::withoutEvents(fn () => $conta?->update(['status' => 'recebido', 'valor_recebido' => $record->valor, 'data_recebimento' => $record->data, 'conciliado_bancariamente' => true]));
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'gerar_cp') {
                             [$contatoTipo, $contatoId] = str_contains($data['contato_key'] ?? '', '|') ? explode('|', $data['contato_key'], 2) : [null, null];

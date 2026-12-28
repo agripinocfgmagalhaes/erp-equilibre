@@ -23,6 +23,7 @@ class ConciliacaoRecebimentosPendentesWidget extends BaseWidget
             ->query(
                 LancamentoBancario::query()
                     ->with('contaBancaria')
+                    ->where('origem', 'extrato_inter')
                     ->where('tipo', 'entrada')
                     ->where('conciliado', false)
                     ->orderByDesc('data')

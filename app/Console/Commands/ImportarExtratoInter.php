@@ -67,10 +67,13 @@ class ImportarExtratoInter extends Command
         $transacoes = $resposta['transacoes'] ?? $resposta;
 
         $detalhesPixSaida = [];
+        $detalhesPixEntrada = [];
         try {
             foreach ($service->buscarTodasTransacoesCompletas($dataInicio, $dataFim) as $tc) {
                 if (($tc['tipoOperacao'] ?? '') === 'D' && ($tc['tipoTransacao'] ?? '') === 'PIX') {
                     $detalhesPixSaida[] = $tc;
+                } elseif (($tc['tipoOperacao'] ?? '') === 'C' && ($tc['tipoTransacao'] ?? '') === 'PIX') {
+                    $detalhesPixEntrada[] = $tc;
                 }
             }
         } catch (\Throwable $e) {
@@ -87,22 +90,38 @@ class ImportarExtratoInter extends Command
             $ocorr[$chave] = ($ocorr[$chave] ?? 0) + 1;
             $n = $ocorr[$chave];
             $hash = $n === 1 ? $base : md5($base . '#' . $n);
-
-            if (LancamentoBancario::where('inter_transacao_id', $hash)->exists()
-                || LancamentoBancario::where('origem', 'extrato_inter')
-                    ->where('conta_bancaria_id', $contaBancaria->id)
-                    ->where('tipo', ($t['tipoOperacao'] ?? '') === 'C' ? 'entrada' : 'saida')
-                    ->whereDate('data', $t['dataEntrada'] ?? now()->toDateString())
-                    ->where('valor', number_format((float) ($t['valor'] ?? 0), 2, '.', ''))
-                    ->where('descricao', $t['descricao'] ?? ($t['titulo'] ?? 'Lancamento Inter'))
-                    ->count() >= $n) {
-                $duplicados++;
-                continue;
-            }
-
             $tipo = ($t['tipoOperacao'] ?? '') === 'C' ? 'entrada' : 'saida';
             $valor = (float) ($t['valor'] ?? 0);
             $data = $t['dataEntrada'] ?? now()->toDateString();
+            $descricaoRaw = (string) ($t['descricao'] ?? ($t['titulo'] ?? 'Lancamento Inter'));
+            $ehPixEntrada = ($t['tipoOperacao'] ?? '') === 'C' && ($t['tipoTransacao'] ?? '') === 'PIX';
+            $detalhePixEntrada = $ehPixEntrada
+                ? $this->consumirDetalhePixEntrada($detalhesPixEntrada, $data, $valor, $descricaoRaw)
+                : null;
+
+            $existentePorHash = LancamentoBancario::where('inter_transacao_id', $hash)
+                ->where('origem', 'extrato_inter')
+                ->where('tipo', $tipo)
+                ->first();
+
+            if ($existentePorHash
+                || LancamentoBancario::where('origem', 'extrato_inter')
+                    ->where('conta_bancaria_id', $contaBancaria->id)
+                    ->where('tipo', $tipo)
+                    ->whereDate('data', $data)
+                    ->where('valor', number_format($valor, 2, '.', ''))
+                    ->where('descricao', $descricaoRaw)
+                    ->count() >= $n) {
+                if ($ehPixEntrada && $detalhePixEntrada && $existentePorHash && ! $existentePorHash->conciliado && ! $existentePorHash->transferencia_grupo) {
+                    $contaTx = $this->localizarContaReceberPorTxId($config, $contaBancaria, $existentePorHash, $detalhePixEntrada, $ehPadrao);
+                    if ($contaTx) {
+                        $this->vincularEntradaAoTitulo($existentePorHash, $contaTx, $contaBancaria->id, true);
+                        $conciliadosAuto++;
+                    }
+                }
+                $duplicados++;
+                continue;
+            }
 
             if ($tipo === 'entrada') {
                 $espelho = LancamentoBancario::where('origem', 'conta_receber')
@@ -164,6 +183,13 @@ class ImportarExtratoInter extends Command
                 $origemIdEspelho = $espelho->origem_id;
                 $espelho->delete();
 
+                if ($origemTipoEspelho === 'conta_receber' && $origemIdEspelho) {
+                    $crConc = ContaReceber::find($origemIdEspelho);
+                    if ($crConc) {
+                        $crConc->update(['conciliado_bancariamente' => true]);
+                    }
+                }
+
                 if ($origemTipoEspelho === 'conta_pagar' && $origemIdEspelho) {
                     $cpConc = ContaPagar::find($origemIdEspelho);
                     if ($cpConc) {
@@ -211,12 +237,16 @@ class ImportarExtratoInter extends Command
             }
 
             if (($t['tipoOperacao'] ?? '') === 'C') {
-                $porBoleto = $lancamento->identificarContaReceberPorBoleto() ?? $lancamento->resolverBoletoViaApiInter();
+                $porTxId = $ehPixEntrada
+                    ? $this->localizarContaReceberPorTxId($config, $contaBancaria, $lancamento, $detalhePixEntrada, $ehPadrao)
+                    : null;
+                $porBoleto = $porTxId ? null : ($lancamento->identificarContaReceberPorBoleto() ?? $lancamento->resolverBoletoViaApiInter());
                 if ($porBoleto && LancamentoBancario::tituloCoberto('entrada', $porBoleto, $lancamento->id)) {
                     $porBoleto = null;
                 }
 
-                $candidatos = $porBoleto ? collect([$porBoleto]) : (ContaReceber::where('status', '!=', 'cancelado')
+                $matchExato = $porTxId ?? $porBoleto;
+                $candidatos = $matchExato ? collect([$matchExato]) : (ContaReceber::where('status', '!=', 'cancelado')
                     ->where('valor', $lancamento->valor)
                     ->whereBetween('data_vencimento', [
                         Carbon::parse($lancamento->data)->subDays(5),
@@ -237,15 +267,7 @@ class ImportarExtratoInter extends Command
                 }
 
                 if ($candidatos->count() === 1) {
-                    $conta = $candidatos->first();
-                    $lancamento->update(['conciliado' => true, 'conciliado_em' => now(), 'origem_id' => $conta->id]);
-                    if (! in_array($conta->status, ['recebido', 'cancelado'], true)) {
-                        $saldo = round((float) $conta->valor - (float) $conta->valor_recebido, 2);
-                        $pagar = $saldo > 0 ? min((float) $lancamento->valor, (float) $lancamento->valor) : (float) $lancamento->valor;
-                        app(ContaReceberService::class)->darBaixa($conta, $pagar, $lancamento->data->toDateString(), $contaBancaria->id, true);
-                    }
-                    $conta->refresh();
-                    $conta->update(['conciliado_bancariamente' => true]);
+                    $this->vincularEntradaAoTitulo($lancamento, $candidatos->first(), $contaBancaria->id, (bool) $matchExato);
                     $conciliadosAuto++;
                 }
             }
@@ -257,7 +279,7 @@ class ImportarExtratoInter extends Command
 
     public static function contaPorPagador(string $descricao, float $valor, int $lancamentoId, $data = null): ?ContaReceber
     {
-        if (! preg_match('/^PIX RECEBIDO - Cp :\d+-(.+)$/u', trim($descricao), $m)) return null;
+        if (! preg_match('/^PIX RECEBIDO - Cp :\d+-(.+)$/iu', trim($descricao), $m)) return null;
         $nome = trim(preg_replace('/\s+/', ' ', $m[1]));
         if (mb_strlen($nome) < 6) return null;
 
@@ -412,6 +434,140 @@ class ImportarExtratoInter extends Command
                 }
             }
             return $unica;
+        }
+
+        return null;
+    }
+
+    private function vincularEntradaAoTitulo(LancamentoBancario $lancamento, ContaReceber $conta, int $contaBancariaId, bool $pagoViaBoletoInter = false): void
+    {
+        $lancamento->update([
+            'conciliado' => true,
+            'conciliado_em' => now(),
+            'origem_id' => $conta->id,
+        ]);
+
+        if ($pagoViaBoletoInter && $conta->inter_codigo_solicitacao && $conta->inter_situacao !== 'RECEBIDO') {
+            $conta->update(['inter_situacao' => 'RECEBIDO']);
+        }
+
+        if (! in_array($conta->status, ['recebido', 'cancelado'], true)) {
+            app(ContaReceberService::class)->darBaixa($conta, (float) $lancamento->valor, $lancamento->data->toDateString(), $contaBancariaId, true);
+        }
+
+        $conta->refresh();
+        $conta->update(['conciliado_bancariamente' => true]);
+    }
+
+    private function consumirDetalhePixEntrada(array &$detalhesPixEntrada, string $data, float $valor, string $descricao): ?array
+    {
+        $valorStr = number_format($valor, 2, '.', '');
+        $descNorm = Str::ascii(mb_strtolower($descricao));
+        $melhorIdx = null;
+        $melhorScore = -1;
+        $candidatosMesmoValorData = 0;
+
+        foreach ($detalhesPixEntrada as $idx => $tc) {
+            $dataTc = $tc['dataEfetivacao'] ?? $tc['dataTransacao'] ?? '';
+            $valorTc = number_format((float) ($tc['valor'] ?? 0), 2, '.', '');
+            if ($dataTc !== $data || $valorTc !== $valorStr) {
+                continue;
+            }
+            $candidatosMesmoValorData++;
+
+            $score = 1;
+            $nomePag = Str::ascii(mb_strtolower(trim((string) ($tc['detalhes']['nomePagador'] ?? $tc['descricao'] ?? ''))));
+            if ($nomePag !== '' && mb_strlen($nomePag) >= 4) {
+                $prefixo = mb_substr($nomePag, 0, 12);
+                if (str_contains($descNorm, $nomePag) || str_contains($descNorm, $prefixo)) {
+                    $score = 10;
+                }
+            }
+
+            if ($score > $melhorScore) {
+                $melhorScore = $score;
+                $melhorIdx = $idx;
+            }
+        }
+
+        if ($melhorIdx === null) {
+            return null;
+        }
+
+        if ($candidatosMesmoValorData > 1 && $melhorScore < 10) {
+            return null;
+        }
+
+        $escolhido = $detalhesPixEntrada[$melhorIdx];
+        unset($detalhesPixEntrada[$melhorIdx]);
+
+        return $escolhido;
+    }
+
+    private function localizarContaReceberPorTxId(ConfiguracaoInter $config, ContaBancaria $contaBancaria, LancamentoBancario $lancamento, ?array $detalhePix, bool $ehPadrao): ?ContaReceber
+    {
+        $txId = trim((string) ($detalhePix['detalhes']['txId'] ?? $detalhePix['detalhes']['txid'] ?? ''));
+        if ($txId === '') {
+            return null;
+        }
+
+        $escopo = function ($q) use ($config, $contaBancaria, $ehPadrao) {
+            $q->where('inter_conta_id', $config->id)
+              ->orWhere('conta_bancaria_id', $contaBancaria->id);
+            if ($ehPadrao) {
+                $q->orWhere(fn ($w) => $w->whereNull('inter_conta_id')->whereNull('conta_bancaria_id'));
+            }
+        };
+
+        $exatas = ContaReceber::where('inter_txid', $txId)
+            ->where('status', '!=', 'cancelado')
+            ->where($escopo)
+            ->get()
+            ->reject(fn ($c) => LancamentoBancario::tituloCoberto('entrada', $c, $lancamento->id))
+            ->values();
+
+        if ($exatas->count() === 1) {
+            return $exatas->first();
+        }
+
+        $valor = (float) $lancamento->valor;
+        $data = Carbon::parse($lancamento->data);
+
+        $candidatas = ContaReceber::whereNotNull('inter_codigo_solicitacao')
+            ->where(fn ($q) => $q->whereNull('inter_txid')->orWhere('inter_txid', ''))
+            ->where('status', '!=', 'cancelado')
+            ->where('conciliado_bancariamente', false)
+            ->where($escopo)
+            ->where(function ($q) use ($valor, $data) {
+                $q->whereBetween('valor', [$valor - 0.05, $valor + 0.05])
+                  ->orWhereBetween('valor_recebido', [$valor - 0.05, $valor + 0.05])
+                  ->orWhere('inter_situacao', 'RECEBIDO');
+            })
+            ->orderByRaw("inter_situacao = 'RECEBIDO' DESC")
+            ->orderByRaw('ABS(DATEDIFF(COALESCE(data_recebimento, data_vencimento), ?))', [$data->toDateString()])
+            ->limit(10)
+            ->get()
+            ->reject(fn ($c) => LancamentoBancario::tituloCoberto('entrada', $c, $lancamento->id))
+            ->values();
+
+        if ($candidatas->isEmpty()) {
+            return null;
+        }
+
+        $boletoSvc = app(\App\Services\InterBoletoService::class);
+        foreach ($candidatas as $cand) {
+            try {
+                $resp = $boletoSvc->consultar($cand);
+                $txApi = trim((string) ($resp['pix']['txid'] ?? $resp['cobranca']['txid'] ?? $resp['txid'] ?? ''));
+                if ($txApi !== '' && $cand->inter_txid !== $txApi) {
+                    $cand->update(['inter_txid' => $txApi]);
+                }
+                if ($txApi !== '' && hash_equals($txApi, $txId)) {
+                    return $cand->fresh();
+                }
+            } catch (\Throwable $e) {
+                $this->warn("[{$config->apelido}] falha ao consultar txid CR#{$cand->id}: " . $e->getMessage());
+            }
         }
 
         return null;

@@ -82,7 +82,12 @@ class ListContasReceber extends ListRecords
                 ->action(function () {
                     $service = app(InterBoletoService::class);
                     $pendentes = ContaReceber::whereNotNull('inter_codigo_solicitacao')
-                        ->where('inter_situacao', '!=', 'RECEBIDO')
+                        ->whereNotIn('status', ['recebido', 'cancelado'])
+                        ->where(function ($q) {
+                            $q->whereNull('inter_situacao')
+                              ->orWhereNotIn('inter_situacao', ['RECEBIDO', 'CANCELADO', 'EXPIRADO'])
+                              ->orWhereNull('inter_txid');
+                        })
                         ->get();
                     foreach ($pendentes as $conta) {
                         try {
@@ -91,7 +96,11 @@ class ListContasReceber extends ListRecords
                             // ignora falha individual e segue os demais
                         }
                     }
-                    Notification::make()->title($pendentes->count() . ' boleto(s) verificado(s)')->success()->send();
+                    Notification::make()
+                        ->title($pendentes->count() . ' boleto(s) verificado(s) no Inter')
+                        ->body('Situação e chaves atualizadas. A baixa financeira ocorre na conciliação do extrato.')
+                        ->success()
+                        ->send();
                 }),
         ];
     }

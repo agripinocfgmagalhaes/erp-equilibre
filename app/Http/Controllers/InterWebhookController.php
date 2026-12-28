@@ -41,6 +41,9 @@ class InterWebhookController extends Controller
                 $conta = ContaReceber::where('inter_codigo_solicitacao', $codigoSolicitacao)->first();
                 if ($conta) {
                     try {
+                        if (! empty($evento['txid']) && $conta->inter_txid !== (string) $evento['txid']) {
+                            $conta->update(['inter_txid' => (string) $evento['txid']]);
+                        }
                         app(InterBoletoService::class)->consultar($conta);
                         $processados++;
                     } catch (\Throwable $e) {
