@@ -236,23 +236,23 @@ class AssinafyEnvio extends Model
             $sig = $compradores[0];
             $primeiroNome = explode(' ', trim($sig['nome']))[0] ?: 'Cliente';
             $listaLinks = collect($sig['links'])
-                ->map(fn (array $l) => "• {$l['label']}: {$l['url']}")
+                ->map(fn (array $l) => "• {$l['url']}")
                 ->implode("\n");
 
-            return "Olá {$primeiroNome}! Segue o link para assinatura eletrônica da unidade {$this->unidade} ({$this->empreendimento}):\n\n{$listaLinks}\n\nAo abrir, basta informar o código de validação enviado para o seu e-mail ({$sig['email']}). Qualquer dúvida, pode falar por aqui!";
+            return "Olá, {$primeiroNome}! *Equilibre Construções* — seguem os links dos documentos de aquisição da *Unidade {$this->unidade}* (*{$this->empreendimento}*) para assinatura:\n\n{$listaLinks}\n\nAbra cada link, informe o código enviado para *{$sig['email']}* e assine. Dúvidas, fale por aqui.";
         }
 
         // Caso 2: 2 ou mais compradores pendentes (ex: titular + cônjuge)
         if (count($compradores) > 1) {
             $blocos = collect($compradores)->map(function (array $sig) {
                 $listaLinks = collect($sig['links'])
-                    ->map(fn (array $l) => "• {$l['label']}: {$l['url']}")
+                    ->map(fn (array $l) => "• {$l['url']}")
                     ->implode("\n");
 
-                return "*{$sig['nome']}* (código no e-mail {$sig['email']}):\n{$listaLinks}";
+                return "*{$sig['nome']}* (código em *{$sig['email']}*):\n{$listaLinks}";
             })->implode("\n\n");
 
-            return "Olá! Seguem os links individuais para assinatura eletrônica da unidade {$this->unidade} ({$this->empreendimento}):\n\n{$blocos}\n\nCada signatário deve abrir o seu próprio link e informar o código de validação enviado para o respectivo e-mail. Qualquer dúvida, pode falar por aqui!";
+            return "Olá! *Equilibre Construções* — seguem os links individuais dos documentos de aquisição da *Unidade {$this->unidade}* (*{$this->empreendimento}*) para assinatura:\n\n{$blocos}\n\nCada signatário deve abrir seu link, informar o código enviado para o próprio e-mail e assinar. Dúvidas, fale por aqui.";
         }
 
         // Caso 3: compradores já assinaram, falta apenas a construtora
@@ -260,16 +260,16 @@ class AssinafyEnvio extends Model
             $sig = $construtora[0];
             $primeiroNome = explode(' ', trim($sig['nome']))[0] ?: 'Representante';
             $listaLinks = collect($sig['links'])
-                ->map(fn (array $l) => "• {$l['label']}: {$l['url']}")
+                ->map(fn (array $l) => "• {$l['url']}")
                 ->implode("\n");
 
-            return "Olá {$primeiroNome}! O cliente já assinou os documentos da unidade {$this->unidade} ({$this->empreendimento}). Seguem os links para assinatura da construtora:\n\n{$listaLinks}\n\nCódigo de validação no e-mail {$sig['email']}.";
+            return "Olá, {$primeiroNome}! *Equilibre Construções* — documentos de aquisição da *Unidade {$this->unidade}* (*{$this->empreendimento}*) assinados pelo cliente. Seguem os links para assinatura:\n\n{$listaLinks}\n\nCódigo enviado para *{$sig['email']}*.";
         }
 
         // Fallback sem links pendentes
         $primeiroNome = explode(' ', trim((string) $this->cliente_nome))[0] ?: 'Cliente';
 
-        return "Olá {$primeiroNome}! Passando para confirmar se você recebeu o link para assinatura eletrônica da unidade {$this->unidade} ({$this->empreendimento}). Qualquer dúvida na assinatura ou no código de validação, pode falar por aqui!";
+        return "Olá, {$primeiroNome}! *Equilibre Construções* — confirme se recebeu os links dos documentos de aquisição da *Unidade {$this->unidade}* (*{$this->empreendimento}*) para assinatura. Dúvidas, fale por aqui.";
     }
 
     public function telefoneSignatario(string $email, string $papel = ''): ?string
