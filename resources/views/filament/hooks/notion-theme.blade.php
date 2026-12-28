@@ -739,7 +739,12 @@
             });
 
             groupLi.appendChild(ul);
-            navGroups.prepend(groupLi);
+            const firstGroup = navGroups.querySelector(':scope > li.fi-sidebar-group:not([data-erp-fav-group])');
+            if (firstGroup && firstGroup.querySelector('a[href*="meus-favoritos"]')) {
+                firstGroup.insertAdjacentElement('afterend', groupLi);
+            } else {
+                navGroups.prepend(groupLi);
+            }
         }
 
         document.addEventListener('DOMContentLoaded', renderSidebarFavorites);

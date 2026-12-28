@@ -15,23 +15,144 @@ class MeusFavoritos extends Page
     protected static ?int $navigationSort = 1;
     protected static ?string $slug = 'meus-favoritos';
 
-    protected string $view = 'filament.pages.blank';
+    protected string $view = 'filament.pages.meus-favoritos';
     protected \Filament\Support\Enums\Width|string|null $maxContentWidth = 'full';
 
-    protected function getHeaderWidgets(): array
+    /**
+     * @return array<int, string>
+     */
+    protected function getFavoritePaths(): array
     {
-        return [
-            AssinaturasPendentesWidget::class,
-            CobrancasDoDiaWidget::class,
-            ConciliacaoRecebimentosPendentesWidget::class,
-        ];
+        $raw = auth()->user()?->menu_favorites ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(array_map(
+            fn ($p) => $this->normalizePath((string) $p),
+            $raw
+        ))));
     }
 
-    public function getHeaderWidgetsColumns(): int|array
+    protected function normalizePath(string $url): string
     {
+        $path = parse_url($url, PHP_URL_PATH) ?: $url;
+        $path = '/' . trim($path, '/');
+
+        return $path === '/' ? '' : $path;
+    }
+
+    /**
+     * @return array<int, array{label: string, url: string, icon: mixed, group: ?string}>
+     */
+    protected function getTodosFavoritos(): array
+    {
+        $favorites = $this->getFavoritePaths();
+        if (empty($favorites)) {
+            return [];
+        }
+
+        $catalog = [];
+        foreach (filament()->getNavigation() as $group) {
+            $groupLabel = $group->getLabel();
+            foreach ($group->getItems() as $item) {
+                $url = $item->getUrl();
+                if (! $url) {
+                    continue;
+                }
+                $path = $this->normalizePath($url);
+                if ($path === '' || str_ends_with($path, '/meus-favoritos')) {
+                    continue;
+                }
+                $catalog[$path] = [
+                    'label' => (string) $item->getLabel(),
+                    'url' => $url,
+                    'icon' => $item->getIcon(),
+                    'group' => $groupLabel,
+                ];
+            }
+        }
+
+        $result = [];
+        foreach ($favorites as $favPath) {
+            if (isset($catalog[$favPath])) {
+                $result[] = $catalog[$favPath];
+            }
+        }
+
+        return $result;
+    }
+
+    protected function possuiWidgetProprio(array $item): bool
+    {
+        $texto = mb_strtolower(($item['label'] ?? '') . ' ' . ($item['url'] ?? ''), 'UTF-8');
+
+        return str_contains($texto, 'assinatura')
+            || str_contains($texto, 'cobran')
+            || str_contains($texto, 'concilia')
+            || str_contains($texto, 'lancamento')
+            || str_contains($texto, 'extrato');
+    }
+
+    /**
+     * Retorna apenas os favoritos que não possuem widget próprio na tela.
+     *
+     * @return array<int, array{label: string, url: string, icon: mixed, group: ?string}>
+     */
+    public function getAtalhosFavoritos(): array
+    {
+        return array_values(array_filter(
+            $this->getTodosFavoritos(),
+            fn (array $item) => ! $this->possuiWidgetProprio($item)
+        ));
+    }
+
+    public function temAlgumFavorito(): bool
+    {
+        return ! empty($this->getTodosFavoritos());
+    }
+
+    protected function getFooterWidgets(): array
+    {
+        $todos = $this->getTodosFavoritos();
+        if (empty($todos)) {
+            return [];
+        }
+
+        $widgets = [];
+        foreach ($todos as $item) {
+            $texto = mb_strtolower(($item['label'] ?? '') . ' ' . ($item['url'] ?? ''), 'UTF-8');
+
+            if (str_contains($texto, 'assinatura') || str_contains($texto, 'contrato')) {
+                $widgets[] = AssinaturasPendentesWidget::class;
+            }
+            if (
+                str_contains($texto, 'cobran')
+                || str_contains($texto, 'conta-receber')
+                || str_contains($texto, 'contas-receber')
+                || str_contains($texto, 'contas a receber')
+            ) {
+                $widgets[] = CobrancasDoDiaWidget::class;
+            }
+            if (
+                str_contains($texto, 'concilia')
+                || str_contains($texto, 'lancamento')
+                || str_contains($texto, 'extrato')
+            ) {
+                $widgets[] = ConciliacaoRecebimentosPendentesWidget::class;
+            }
+        }
+
+        return array_values(array_unique($widgets));
+    }
+
+    public function getFooterWidgetsColumns(): int|array
+    {
+        $count = count($this->getFooterWidgets());
+
         return [
             'default' => 1,
-            'xl' => 3,
+            'xl' => max(1, min(3, $count)),
         ];
     }
 }
