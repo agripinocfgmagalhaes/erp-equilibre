@@ -359,6 +359,62 @@ class ContaReceberResource extends Resource
                     if ($erros) { $n->body(implode("\n", array_slice($erros, 0, 5)) . "\nTítulos com erro podem estar sem boleto: use Emitir Boleto Inter.")->warning(); } else { $n->success(); }
                     $n->send();
                 }),
+            \Filament\Actions\BulkAction::make('cancelarBoletosLote')
+                ->label('Cancelar Boletos em Lote')
+                ->icon('heroicon-o-x-circle')
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Cancelar boletos em lote no Inter')
+                ->modalDescription('Os boletos selecionados serão cancelados no Inter sem reemissão. Títulos sem boleto, já recebidos ou cancelados serão ignorados.')
+                ->schema([
+                    Select::make('motivo')
+                        ->label('Motivo')
+                        ->options([
+                            'ACERTOS' => 'Acertos',
+                            'APEDIDODOCLIENTE' => 'A pedido do cliente',
+                            'PAGODIRETOAOCREDOR' => 'Pago direto ao credor',
+                            'SUBSTITUICAO' => 'Substituição',
+                        ])
+                        ->default('ACERTOS')
+                        ->native(false)
+                        ->required(),
+                    \Filament\Forms\Components\Toggle::make('desativar_automatico')
+                        ->label('Desativar emissão automática nestes títulos')
+                        ->default(true)
+                        ->helperText('Evita que o cron diário das 07h (boletos:emitir-proximos) emita novamente boletos com vencimento nos próximos 20 dias.'),
+                ])
+                ->deselectRecordsAfterCompletion()
+                ->action(function ($records, array $data) {
+                    $svc = app(\App\Services\InterBoletoService::class);
+                    $ok = 0; $ign = 0; $erros = [];
+                    $desativarAuto = (bool) ($data['desativar_automatico'] ?? true);
+
+                    foreach ($records as $r) {
+                        if (in_array($r->status, ['recebido', 'cancelado'], true) || ! $r->inter_codigo_solicitacao) {
+                            $ign++;
+                            continue;
+                        }
+                        try {
+                            $svc->cancelarBoleto($r, $data['motivo'] ?? 'ACERTOS');
+                            if ($desativarAuto) {
+                                $r->fresh()?->update(['emitir_boleto_automatico' => false]);
+                            }
+                            $ok++;
+                            usleep(300000);
+                        } catch (\Throwable $e) {
+                            $erros[] = '#' . $r->id . ': ' . mb_substr($e->getMessage(), 0, 120);
+                        }
+                    }
+
+                    $titulo = $ok . ' boleto(s) cancelado(s), ' . $ign . ' ignorado(s)' . ($erros ? ', ' . count($erros) . ' erro(s)' : '');
+                    $n = Notification::make()->title($titulo);
+                    if ($erros) {
+                        $n->body(implode("\n", array_slice($erros, 0, 5)))->warning();
+                    } else {
+                        $n->success();
+                    }
+                    $n->send();
+                }),
             DeleteBulkAction::make(),
         ])])
         ->defaultSort('data_vencimento')->dragReorderableColumns()->stickableColumns();

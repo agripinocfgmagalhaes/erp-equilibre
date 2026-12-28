@@ -216,7 +216,7 @@ class InterBoletoService
         if ($conta->status === 'recebido' || $conta->inter_situacao === 'RECEBIDO') {
             throw new Exception('Boleto já foi pago; não é possível cancelar.');
         }
-        if ($conta->inter_situacao !== 'CANCELADO') {
+        if (! in_array($conta->inter_situacao, ['CANCELADO', 'EXPIRADO'], true)) {
             $this->cancelar($conta, $motivo);
         }
         $conta->update([
