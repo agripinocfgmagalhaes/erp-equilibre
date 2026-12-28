@@ -370,6 +370,39 @@ class AssinafyEnvioResource extends Resource
                             Notification::make()->title('Contrato vinculado ao envio de assinatura.')->success()->send();
                         }),
 
+                    Action::make('cancelar_assinafy')
+                        ->label('Cancelar na Assinafy')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Cancelar envio na Assinafy?')
+                        ->modalDescription('Os links pendentes serão invalidados na Assinafy e os signatários serão notificados. O registro permanecerá no ERP como cancelado.')
+                        ->visible(fn (AssinafyEnvio $record) => ! in_array($record->status, ['assinado', 'cancelado'], true))
+                        ->action(function (AssinafyEnvio $record): void {
+                            try {
+                                $res = app(AssinafyService::class)->cancelarEnvio($record);
+                                if (count($res['erros']) === 0) {
+                                    Notification::make()
+                                        ->title('Envio cancelado na Assinafy')
+                                        ->body("{$res['cancelados']} documento(s) cancelado(s).")
+                                        ->success()
+                                        ->send();
+                                } else {
+                                    Notification::make()
+                                        ->title('Cancelamento concluído com avisos')
+                                        ->body(implode(' | ', $res['erros']))
+                                        ->warning()
+                                        ->send();
+                                }
+                            } catch (\Throwable $e) {
+                                Notification::make()
+                                    ->title('Erro ao cancelar na Assinafy')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+
                     DeleteAction::make()->label('Excluir Registro'),
                 ]),
             ])

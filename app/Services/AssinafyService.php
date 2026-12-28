@@ -435,7 +435,7 @@ class AssinafyService
             $novoStatusDoc = $doc->status;
             if ($algumRecusou || in_array($statusApi, ['rejected', 'declined', 'rejected_by_signer'], true)) {
                 $novoStatusDoc = 'recusado';
-            } elseif (in_array($statusApi, ['canceled', 'cancelled', 'expired'], true)) {
+            } elseif (in_array($statusApi, ['canceled', 'cancelled', 'expired', 'rejected_by_user'], true)) {
                 $novoStatusDoc = 'cancelado';
             } elseif (in_array($statusApi, ['certificated', 'ready', 'completed', 'signed', 'finished'], true)) {
                 $novoStatusDoc = 'assinado';
@@ -550,6 +550,48 @@ class AssinafyService
         return [
             'enviados' => $enviados,
             'detalhes' => $detalhes,
+            'erros' => $erros,
+        ];
+    }
+
+    public function cancelarEnvio(AssinafyEnvio $envio): array
+    {
+        $cancelados = 0;
+        $erros = [];
+
+        foreach ($envio->documentos()->get() as $doc) {
+            if ($doc->status === 'cancelado') {
+                continue;
+            }
+
+            if ($doc->status === 'assinado') {
+                $erros[] = "{$doc->tipoLabel()}: documento já está assinado e não pode ser cancelado.";
+                continue;
+            }
+
+            if ($doc->assinafy_document_id) {
+                $resp = $this->http()->put("{$this->baseUrl}/documents/{$doc->assinafy_document_id}/cancel");
+
+                if (! $resp->successful() && $resp->status() !== 404) {
+                    $msg = $resp->json('message') ?? $resp->body();
+                    Log::warning('Assinafy: falha ao cancelar documento', [
+                        'document_id' => $doc->assinafy_document_id,
+                        'status' => $resp->status(),
+                        'body' => $resp->body(),
+                    ]);
+                    $erros[] = "{$doc->tipoLabel()}: HTTP {$resp->status()} — {$msg}";
+                    continue;
+                }
+            }
+
+            $doc->update(['status' => 'cancelado']);
+            $cancelados++;
+        }
+
+        $envio->recalcularStatus();
+
+        return [
+            'cancelados' => $cancelados,
             'erros' => $erros,
         ];
     }

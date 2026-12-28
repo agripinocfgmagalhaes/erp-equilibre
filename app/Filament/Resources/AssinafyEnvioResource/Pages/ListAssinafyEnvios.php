@@ -4,6 +4,9 @@ namespace App\Filament\Resources\AssinafyEnvioResource\Pages;
 
 use App\Filament\Resources\AssinafyEnvioResource;
 use App\Models\AssinafyEnvio;
+use App\Services\AssinafyService;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Enums\Width;
@@ -14,6 +17,60 @@ class ListAssinafyEnvios extends ListRecords
     protected static string $resource = AssinafyEnvioResource::class;
 
     protected Width|string|null $maxContentWidth = 'full';
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('atualizar_assinafy')
+                ->label('Atualizar Assinafy')
+                ->icon('heroicon-o-arrow-path')
+                ->color('gray')
+                ->action(function (): void {
+                    $service = app(AssinafyService::class);
+
+                    $envios = AssinafyEnvio::query()
+                        ->whereNotIn('status', ['assinado', 'cancelado', 'recusado', 'rascunho'])
+                        ->whereHas('documentos', fn (Builder $q) => $q->whereNotNull('assinafy_document_id'))
+                        ->with('documentos')
+                        ->get();
+
+                    if ($envios->isEmpty()) {
+                        Notification::make()
+                            ->title('Nenhum envio pendente para atualizar.')
+                            ->info()
+                            ->send();
+
+                        return;
+                    }
+
+                    $ok = 0;
+                    $erros = [];
+
+                    foreach ($envios as $envio) {
+                        try {
+                            $service->sincronizarEnvio($envio);
+                            $ok++;
+                        } catch (\Throwable $e) {
+                            $erros[] = ($envio->unidade ?: "#{$envio->id}") . ': ' . $e->getMessage();
+                        }
+                    }
+
+                    if (count($erros) === 0) {
+                        Notification::make()
+                            ->title('Assinafy atualizada')
+                            ->body("{$ok} envio(s) sincronizado(s).")
+                            ->success()
+                            ->send();
+                    } else {
+                        Notification::make()
+                            ->title("Atualizado com avisos ({$ok} ok, " . count($erros) . ' erro(s))')
+                            ->body(implode(' | ', array_slice($erros, 0, 3)))
+                            ->warning()
+                            ->send();
+                    }
+                }),
+        ];
+    }
 
     public function getTabs(): array
     {
