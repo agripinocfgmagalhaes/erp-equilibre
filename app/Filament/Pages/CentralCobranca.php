@@ -459,12 +459,7 @@ class CentralCobranca extends Page implements HasTable
                     ->label('Cliente')
                     ->weight('bold')
                     ->searchable(['clientes.nome', 'clientes.cpf', 'clientes.whatsapp', 'clientes.telefone'])
-                    ->sortable()
-                    ->description(function (Cliente $r): string {
-                        $tels = $this->extrairTelefonesCliente($r);
-                        $tel = $tels[0]['display'] ?? 'Sem WhatsApp';
-                        return $r->cpf ? "{$tel} • {$r->cpf}" : $tel;
-                    }),
+                    ->sortable(),
 
                 TextColumn::make('projetos_resumo')
                     ->label('Projeto / Unidade')

@@ -306,8 +306,20 @@ class ContratoFinanceiroService
                 }
             }
 
+            // Data de referência do Financiamento Bancário (usada também para bloquear balões na mesma data)
+            $dataEntregaRef = $contrato->data_entrega_prevista;
+            $vencRepasse = ! empty($opcoes['repasse_vencimento'])
+                ? $opcoes['repasse_vencimento']
+                : (($dataEntregaRef && $dataEntregaRef->isFuture()) ? $dataEntregaRef->toDateString() : now()->addMonths(6)->toDateString());
+
             // 3. Balões (Reforços)
             foreach ($contrato->baloes()->orderBy('ordem')->get() as $balao) {
+                $vencBalaoStr = $balao->data_vencimento instanceof \Carbon\CarbonInterface
+                    ? $balao->data_vencimento->toDateString()
+                    : (string) $balao->data_vencimento;
+                $venceComFinanciamento = ($vencBalaoStr === $vencRepasse)
+                    || ($dataEntregaRef && $vencBalaoStr === $dataEntregaRef->toDateString());
+
                 \App\Models\ContaReceber::create([
                     'descricao' => "{$balao->descricao} {$balao->ordem}",
                     'numero_documento' => $numeroDocumento,
@@ -319,6 +331,7 @@ class ContratoFinanceiroService
                     'valor_recebido' => 0,
                     'data_vencimento' => $balao->data_vencimento,
                     'status' => 'aberto',
+                    'emitir_boleto_automatico' => ! $venceComFinanciamento,
                 ]);
                 $gerados++;
             }
@@ -334,11 +347,6 @@ class ContratoFinanceiroService
                 ->exists();
 
             if ($valorRepasse > 0 && ! $jaTemRepasse) {
-                $dataEntregaRef = $contrato->data_entrega_prevista;
-                $vencRepasse = ! empty($opcoes['repasse_vencimento'])
-                    ? $opcoes['repasse_vencimento']
-                    : (($dataEntregaRef && $dataEntregaRef->isFuture()) ? $dataEntregaRef->toDateString() : now()->addMonths(6)->toDateString());
-
                 \App\Models\ContaReceber::create([
                     'descricao' => 'Financiamento Bancário',
                     'numero_documento' => $numeroDocumento,
@@ -350,6 +358,7 @@ class ContratoFinanceiroService
                     'valor_recebido' => 0,
                     'data_vencimento' => $vencRepasse,
                     'status' => 'aberto',
+                    'emitir_boleto_automatico' => false,
                 ]);
                 $gerados++;
             }
