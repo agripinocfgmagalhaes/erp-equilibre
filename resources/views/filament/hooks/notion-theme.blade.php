@@ -844,23 +844,46 @@
             });
         }
 
-        let rafId = null;
+        let timerId = null;
+        let isAligning = false;
+
+        function runAlign() {
+            if (isAligning) return;
+            isAligning = true;
+            observer.disconnect();
+            try {
+                alignGroupSummaries();
+            } finally {
+                isAligning = false;
+                observeTables();
+            }
+        }
+
         function scheduleAlign() {
-            if (rafId) cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(alignGroupSummaries);
+            if (isAligning) return;
+            if (timerId) clearTimeout(timerId);
+            timerId = setTimeout(() => requestAnimationFrame(runAlign), 120);
         }
 
         const observer = new MutationObserver(scheduleAlign);
 
+        function observeTables() {
+            observer.disconnect();
+            const tables = document.querySelectorAll('.fi-ta-content table');
+            if (!tables.length) return;
+            tables.forEach((table) => {
+                if (table.querySelector('tbody tr td[colspan]')) {
+                    observer.observe(table, { childList: true, subtree: true });
+                }
+            });
+        }
+
         function init() {
             scheduleAlign();
-            observer.disconnect();
-            const main = document.querySelector('.fi-main') || document.body;
-            observer.observe(main, { childList: true, subtree: true });
         }
 
         document.addEventListener('DOMContentLoaded', init);
-        document.addEventListener('livewire:navigated', () => setTimeout(init, 40));
+        document.addEventListener('livewire:navigated', () => setTimeout(init, 60));
         window.addEventListener('resize', scheduleAlign);
     })();
 </script>
@@ -887,4 +910,10 @@
 
     html.dark .fi-ta-header:has(.fav-h-verde) { background-color: rgba(16, 185, 129, 0.14) !important; }
     html.dark .fav-h-verde { color: #6ee7b7 !important; }
+
+    .fi-ta-ctn:has(.fav-h-ambar) { border-top: 3px solid #f59e0b !important; }
+    .fi-ta-header:has(.fav-h-ambar) { background-color: rgba(245, 158, 11, 0.08) !important; }
+    .fav-h-ambar { color: #b45309 !important; }
+    html.dark .fi-ta-header:has(.fav-h-ambar) { background-color: rgba(245, 158, 11, 0.14) !important; }
+    html.dark .fav-h-ambar { color: #fcd34d !important; }
 </style>

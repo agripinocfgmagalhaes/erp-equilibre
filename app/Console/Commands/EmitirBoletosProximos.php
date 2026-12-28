@@ -3,9 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Models\ContaReceber;
+use App\Models\User;
 use App\Services\InterBoletoService;
 use Carbon\Carbon;
+use Filament\Notifications\Notification;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 class EmitirBoletosProximos extends Command
 {
@@ -51,12 +54,17 @@ class EmitirBoletosProximos extends Command
         $ignorados = 0;
         $erros = 0;
         $linhas = [];
+        $alertas = [];
 
         foreach ($contas as $conta) {
+            $clienteNome = (string) ($conta->cliente?->nome ?? 'Sem cliente');
+            $vencFmt = $conta->data_vencimento?->format('d/m/Y') ?? '-';
+            $valorFmt = 'R$ ' . number_format((float) $conta->valor, 2, ',', '.');
             $motivoIgnorar = null;
 
             if (empty($conta->cliente?->cpf)) {
                 $motivoIgnorar = 'Cliente sem CPF/CNPJ';
+                $alertas[] = "#{$conta->id} ({$clienteNome}, venc. {$vencFmt}): Cliente sem CPF/CNPJ.";
             } elseif (
                 $conta->contratoVenda
                 && in_array(strtolower((string) $conta->contratoVenda->status), ['cancelado', 'distratado', 'rescindido'], true)
@@ -68,9 +76,9 @@ class EmitirBoletosProximos extends Command
                 $ignorados++;
                 $linhas[] = [
                     $conta->id,
-                    $conta->data_vencimento?->format('d/m/Y') ?? '-',
-                    mb_substr((string) ($conta->cliente?->nome ?? '-'), 0, 28),
-                    'R$ ' . number_format((float) $conta->valor, 2, ',', '.'),
+                    $vencFmt,
+                    mb_substr($clienteNome, 0, 28),
+                    $valorFmt,
                     "IGNORADO ({$motivoIgnorar})",
                 ];
                 continue;
@@ -80,9 +88,9 @@ class EmitirBoletosProximos extends Command
                 $emitidos++;
                 $linhas[] = [
                     $conta->id,
-                    $conta->data_vencimento?->format('d/m/Y') ?? '-',
-                    mb_substr((string) ($conta->cliente?->nome ?? '-'), 0, 28),
-                    'R$ ' . number_format((float) $conta->valor, 2, ',', '.'),
+                    $vencFmt,
+                    mb_substr($clienteNome, 0, 28),
+                    $valorFmt,
                     'PRONTO PARA EMITIR',
                 ];
                 continue;
@@ -93,19 +101,21 @@ class EmitirBoletosProximos extends Command
                 $emitidos++;
                 $linhas[] = [
                     $conta->id,
-                    $conta->data_vencimento?->format('d/m/Y') ?? '-',
-                    mb_substr((string) ($conta->cliente?->nome ?? '-'), 0, 28),
-                    'R$ ' . number_format((float) $conta->valor, 2, ',', '.'),
+                    $vencFmt,
+                    mb_substr($clienteNome, 0, 28),
+                    $valorFmt,
                     'EMITIDO',
                 ];
                 usleep(300000);
             } catch (\Throwable $e) {
                 $erros++;
+                $msgErro = mb_substr($e->getMessage(), 0, 140);
+                $alertas[] = "#{$conta->id} ({$clienteNome}, venc. {$vencFmt}): {$msgErro}";
                 $linhas[] = [
                     $conta->id,
-                    $conta->data_vencimento?->format('d/m/Y') ?? '-',
-                    mb_substr((string) ($conta->cliente?->nome ?? '-'), 0, 28),
-                    'R$ ' . number_format((float) $conta->valor, 2, ',', '.'),
+                    $vencFmt,
+                    mb_substr($clienteNome, 0, 28),
+                    $valorFmt,
                     'ERRO: ' . mb_substr($e->getMessage(), 0, 80),
                 ];
             }
@@ -113,6 +123,22 @@ class EmitirBoletosProximos extends Command
 
         $this->table(['ID', 'Vencimento', 'Cliente', 'Valor', 'Status'], $linhas);
         $this->info("Resumo: {$emitidos} " . ($dryRun ? 'pronto(s)' : 'emitido(s)') . ", {$ignorados} ignorado(s), {$erros} erro(s).");
+
+        if (! $dryRun && ! empty($alertas)) {
+            Log::warning('Emissão automática de boletos com pendências/erros', $alertas);
+            $admins = User::role(['admin', 'super_admin'])->get();
+            if ($admins->isNotEmpty()) {
+                $resumo = array_slice($alertas, 0, 8);
+                if (count($alertas) > 8) {
+                    $resumo[] = '... e mais ' . (count($alertas) - 8) . ' ocorrência(s). Veja boletos-emissao-cron.log.';
+                }
+                Notification::make()
+                    ->title('Emissão automática de boletos: atenção (' . count($alertas) . ')')
+                    ->body(implode("\n", $resumo))
+                    ->danger()
+                    ->sendToDatabase($admins);
+            }
+        }
 
         return $erros > 0 ? self::FAILURE : self::SUCCESS;
     }

@@ -48,7 +48,19 @@ class ClienteResource extends Resource
         return $schema->components([
             Section::make('Dados Pessoais')->schema([
                 TextInput::make('nome')->label('Nome')->required()->maxLength(150)->columnSpanFull(),
-                TextInput::make('cpf')->label('CPF')->maxLength(14)->unique(ignoreRecord: true),
+                TextInput::make('cpf')
+                    ->label('CPF / CNPJ')
+                    ->required()
+                    ->maxLength(18)
+                    ->unique(ignoreRecord: true)
+                    ->rule(static function (): \Closure {
+                        return static function (string $attribute, mixed $value, \Closure $fail): void {
+                            $digits = preg_replace('/\D/', '', (string) $value);
+                            if (! in_array(strlen($digits), [11, 14], true) || preg_match('/^(\d)\1+$/', $digits)) {
+                                $fail('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para emissão de boletos.');
+                            }
+                        };
+                    }),
                 TextInput::make('email')->label('E-mail')->email()->maxLength(100),
                 TextInput::make('telefone')->label('Telefone')->maxLength(20),
                 TextInput::make('profissao')->label('Profissão')->maxLength(100),
@@ -66,7 +78,20 @@ class ClienteResource extends Resource
             ])->columns(3)->columnSpanFull()->visible(fn (callable $get) => in_array($get('estado_civil'), ['casado', 'uniao_estavel'])),
 
             Section::make('Endereço')->schema([
-                TextInput::make('cep')->label('CEP')->maxLength(9),
+                TextInput::make('cep')
+                    ->label('CEP')
+                    ->maxLength(9)
+                    ->rule(static function (): \Closure {
+                        return static function (string $attribute, mixed $value, \Closure $fail): void {
+                            if (blank($value)) {
+                                return;
+                            }
+                            $digits = preg_replace('/\D/', '', (string) $value);
+                            if (strlen($digits) !== 8) {
+                                $fail('O CEP deve conter 8 dígitos.');
+                            }
+                        };
+                    }),
                 TextInput::make('logradouro')->label('Logradouro')->maxLength(150)->columnSpan(2),
                 TextInput::make('numero')->label('Número')->maxLength(20),
                 TextInput::make('complemento')->label('Complemento')->maxLength(100),

@@ -115,22 +115,17 @@ class ContaReceberResource extends Resource
         ])
         ->filtersFormColumns(2)
         ->recordActions([
-Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-document-currency-dollar')->color('info')->iconButton()
-                ->visible(fn (ContaReceber $record) => !$record->inter_codigo_solicitacao && $record->status !== 'recebido')
-                ->action(function (ContaReceber $record) {
-                    try {
-                        app(\App\Services\InterBoletoService::class)->emitir($record);
-                        Notification::make()->title('Boleto emitido')->success()->send();
-                    } catch (\Throwable $e) {
-                        Notification::make()->title('Falha ao emitir boleto')->body($e->getMessage())->danger()->send();
-                    }
-                }),
-            Action::make('verBoleto')->label('Ver Boleto')->icon('heroicon-o-eye')->color('gray')->iconButton()
-                ->visible(fn (ContaReceber $record) => (bool) $record->inter_codigo_solicitacao)
-                ->modalContent(fn (ContaReceber $record) => view('boleto-info', ['conta' => $record]))
-                ->modalSubmitAction(false)
-                ->modalCancelAction(false),
             \Filament\Actions\ActionGroup::make([
+                Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-document-currency-dollar')->color('info')
+                    ->visible(fn (ContaReceber $record) => ! $record->inter_codigo_solicitacao && $record->status !== 'recebido')
+                    ->action(function (ContaReceber $record) {
+                        try {
+                            app(\App\Services\InterBoletoService::class)->emitir($record);
+                            Notification::make()->title('Boleto emitido')->success()->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()->title('Falha ao emitir boleto')->body($e->getMessage())->danger()->send();
+                        }
+                    }),
                 VerDossieClienteAction::make(),
             Action::make('darBaixa')->label('Dar Baixa')->icon('heroicon-o-check-circle')->color('success')
                 ->visible(fn (ContaReceber $record) => ! in_array($record->status, ['recebido', 'cancelado']))
@@ -394,6 +389,40 @@ Action::make('emitirBoleto')->label('Emitir Boleto Inter')->icon('heroicon-o-doc
             TextColumn::make('status')->sortable()->label('Status')->badge()
                 ->colors(['gray' => 'aberto', 'success' => 'recebido', 'danger' => 'vencido', 'warning' => 'cancelado'])
                 ->formatStateUsing(fn ($state) => match($state) { 'aberto' => 'Aberto', 'recebido' => 'Recebido', 'vencido' => 'Vencido', 'cancelado' => 'Cancelado', default => $state }),
+            \Filament\Tables\Columns\IconColumn::make('boleto_auto_status')
+                ->label('Boleto')
+                ->alignCenter()
+                ->state(fn (ContaReceber $record): string => match (true) {
+                    (bool) $record->inter_codigo_solicitacao => 'emitido',
+                    in_array($record->status, ['recebido', 'cancelado'], true) => 'encerrado',
+                    (bool) $record->emitir_boleto_automatico => 'auto',
+                    default => 'manual',
+                })
+                ->icon(fn (string $state): string => match ($state) {
+                    'emitido' => 'heroicon-o-document-check',
+                    'auto' => 'heroicon-o-bell',
+                    'manual' => 'heroicon-o-bell-slash',
+                    default => 'heroicon-o-minus',
+                })
+                ->color(fn (string $state): string => match ($state) {
+                    'emitido' => 'success',
+                    'auto' => 'info',
+                    default => 'gray',
+                })
+                ->tooltip(fn (string $state): string => match ($state) {
+                    'emitido' => 'Boleto emitido no Inter (clique para ver)',
+                    'auto' => 'Boleto automático ativado (emite 20 dias antes)',
+                    'manual' => 'Boleto automático desativado (manual)',
+                    default => 'Título encerrado',
+                })
+                ->action(
+                    Action::make('verBoletoColuna')
+                        ->modalHeading('Boleto Inter')
+                        ->modalContent(fn (ContaReceber $record) => view('boleto-info', ['conta' => $record]))
+                        ->modalSubmitAction(false)
+                        ->modalCancelAction(false)
+                        ->disabled(fn (ContaReceber $record): bool => ! $record->inter_codigo_solicitacao)
+                ),
         ];
     }
     protected static function getGridTableColumns(): array

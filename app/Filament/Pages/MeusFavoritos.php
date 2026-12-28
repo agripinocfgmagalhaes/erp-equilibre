@@ -5,7 +5,10 @@ namespace App\Filament\Pages;
 use App\Filament\Widgets\AssinaturasPendentesWidget;
 use App\Filament\Widgets\CobrancasDoDiaWidget;
 use App\Filament\Widgets\ConciliacaoRecebimentosPendentesWidget;
+use App\Filament\Widgets\ContasPagarSemanaWidget;
+use App\Models\User;
 use Filament\Pages\Page;
+use Illuminate\Notifications\DatabaseNotification;
 
 class MeusFavoritos extends Page
 {
@@ -17,6 +20,15 @@ class MeusFavoritos extends Page
 
     protected string $view = 'filament.pages.meus-favoritos';
     protected \Filament\Support\Enums\Width|string|null $maxContentWidth = 'full';
+
+    public function getNotificacoesNaoLidasCount(): int
+    {
+        return DatabaseNotification::query()
+            ->where('notifiable_type', User::class)
+            ->where('notifiable_id', auth()->id())
+            ->whereNull('read_at')
+            ->count();
+    }
 
     /**
      * @return array<int, string>
@@ -91,7 +103,8 @@ class MeusFavoritos extends Page
             || str_contains($texto, 'cobran')
             || str_contains($texto, 'concilia')
             || str_contains($texto, 'lancamento')
-            || str_contains($texto, 'extrato');
+            || str_contains($texto, 'extrato')
+            || str_contains($texto, 'pagar');
     }
 
     /**
@@ -140,6 +153,13 @@ class MeusFavoritos extends Page
                 || str_contains($texto, 'extrato')
             ) {
                 $widgets[] = ConciliacaoRecebimentosPendentesWidget::class;
+            }
+            if (
+                str_contains($texto, 'conta-pagar')
+                || str_contains($texto, 'contas-pagar')
+                || str_contains($texto, 'contas a pagar')
+            ) {
+                $widgets[] = ContasPagarSemanaWidget::class;
             }
         }
 

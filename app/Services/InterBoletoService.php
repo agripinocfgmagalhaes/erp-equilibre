@@ -94,7 +94,7 @@ class InterBoletoService
                 'bairro' => $cliente->bairro ?? 'Nao informado',
                 'cidade' => $cliente->cidade ?? 'Caucaia',
                 'uf' => $cliente->estado ?? 'CE',
-                'cep' => preg_replace('/\D/', '', $cliente->cep ?? '61600000'),
+                'cep' => strlen(preg_replace('/\D/', '', (string) ($cliente->cep ?? ''))) === 8 ? preg_replace('/\D/', '', (string) $cliente->cep) : '61600000',
             ],
             'mensagem' => ['linha1' => $conta->descricao],
             'multa' => ['codigo' => 'PERCENTUAL', 'taxa' => 2.00],

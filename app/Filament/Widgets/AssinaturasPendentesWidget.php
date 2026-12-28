@@ -45,6 +45,27 @@ class AssinaturasPendentesWidget extends BaseWidget
                         'erro' => 'danger',
                         default => 'gray',
                     }),
+                TextColumn::make('dias_parado')
+                    ->toggleable(false)
+                    ->label('Parado')
+                    ->alignEnd()
+                    ->state(function (AssinafyEnvio $r): string {
+                        $dias = $r->diasParado();
+                        if ($dias === null) {
+                            return '—';
+                        }
+
+                        return $dias === 0 ? 'Hoje' : "{$dias}d";
+                    })
+                    ->badge()
+                    ->color(function (AssinafyEnvio $r): string {
+                        $dias = $r->diasParado();
+                        if ($dias === null) {
+                            return 'gray';
+                        }
+
+                        return $dias >= 4 ? 'danger' : ($dias >= 2 ? 'warning' : 'gray');
+                    }),
             ])
             ->headerActions([
                 Action::make('abrir_assinaturas')
