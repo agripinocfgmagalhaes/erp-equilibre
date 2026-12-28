@@ -58,7 +58,7 @@ class ImportarContratoPlanilhaService
     private function date(string $v): ?string
     {
         $v = trim($v);
-        if ($v === '') return null;
+        if ($v === '' || $v === '0' || $v === '-') return null;
         try {
             return Carbon::createFromFormat('d/m/Y', $v)->toDateString();
         } catch (\Throwable $e) {

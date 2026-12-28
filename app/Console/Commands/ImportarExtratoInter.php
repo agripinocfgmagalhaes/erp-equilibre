@@ -255,24 +255,13 @@ class ImportarExtratoInter extends Command
                 }
 
                 $matchExato = $porTxId ?? $porBoleto;
-                $candidatos = $matchExato ? collect([$matchExato]) : (ContaReceber::where('status', '!=', 'cancelado')
-                    ->where('valor', $lancamento->valor)
-                    ->whereBetween('data_vencimento', [
-                        Carbon::parse($lancamento->data)->subDays(5),
-                        Carbon::parse($lancamento->data)->addDays(5),
-                    ])
-                    ->where(function ($q) use ($config, $contaBancaria, $ehPadrao) {
-                        $q->where('inter_conta_id', $config->id)
-                          ->orWhere('conta_bancaria_id', $contaBancaria->id);
-                        if ($ehPadrao) {
-                            $q->orWhere(fn ($w) => $w->whereNull('inter_conta_id')->whereNull('conta_bancaria_id'));
-                        }
-                    })
-                    ->get()->reject(fn ($c) => LancamentoBancario::tituloCoberto('entrada', $c, $lancamento->id))->values());
+                $candidatos = $matchExato ? collect([$matchExato]) : collect();
 
-                if ($candidatos->count() !== 1 && ($t['tipoTransacao'] ?? '') === 'PIX') {
+                if ($candidatos->isEmpty() && ($t['tipoTransacao'] ?? '') === 'PIX') {
                     $porCliente = self::contaPorPagador((string) $lancamento->descricao, (float) $lancamento->valor, (int) $lancamento->id, $lancamento->data);
-                    if ($porCliente) $candidatos = collect([$porCliente]);
+                    if ($porCliente) {
+                        $candidatos = collect([$porCliente]);
+                    }
                 }
 
                 if ($candidatos->count() === 1) {
@@ -465,7 +454,7 @@ class ImportarExtratoInter extends Command
         }
 
         if (! in_array($conta->status, ['recebido', 'cancelado'], true)) {
-            app(ContaReceberService::class)->darBaixa($conta, (float) $lancamento->valor, $lancamento->data->toDateString(), $contaBancariaId, true);
+            app(ContaReceberService::class)->darBaixa($conta, (float) $lancamento->valor, $lancamento->data->toDateString(), $contaBancariaId, true, false);
         }
 
         $conta->refresh();

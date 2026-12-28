@@ -14,7 +14,7 @@ class ContaReceberService
      *                         Quando menor que o saldo, quita o título pelo valor pago
      *                         e cria um novo título em aberto com o saldo restante.
      */
-    public function darBaixa(ContaReceber $conta, float $valorPago, ?string $dataRecebimento = null, ?int $contaBancariaId = null, bool $permitirExcedente = false): ContaReceber
+    public function darBaixa(ContaReceber $conta, float $valorPago, ?string $dataRecebimento = null, ?int $contaBancariaId = null, bool $permitirExcedente = false, bool $cancelarBoletoInter = true): ContaReceber
     {
         if (in_array($conta->status, ['recebido', 'cancelado'], true)) {
             throw new InvalidArgumentException("Título já está {$conta->status}.");
@@ -91,7 +91,8 @@ class ContaReceberService
         $conta = $conta->fresh();
 
         // Se quitou o título e havia boleto ativo no Inter (não pago pelo próprio boleto), agenda cancelamento em fila
-        if ($conta->status === 'recebido'
+        if ($cancelarBoletoInter
+            && $conta->status === 'recebido'
             && $conta->inter_codigo_solicitacao
             && ! in_array($conta->inter_situacao, ['RECEBIDO', 'CANCELADO', 'EXPIRADO'], true)) {
             \App\Jobs\CancelarBoletoInterJob::dispatch($conta->id, 'PAGODIRETOAOCREDOR');
