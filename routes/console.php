@@ -40,7 +40,7 @@ Schedule::command('boletos:varrer-inter')
     ->appendOutputTo(storage_path('logs/boletos-cron.log'));
 
 Schedule::command('pix:varrer-inter')
-    ->everyThirtyMinutes()
+    ->hourlyAt(15)
     ->withoutOverlapping()
     ->before(fn () => $prepararLog('pix-cron.log'))
     ->appendOutputTo(storage_path('logs/pix-cron.log'));
@@ -56,7 +56,7 @@ Schedule::command('queue:work --stop-when-empty --max-time=50')
     ->withoutOverlapping();
 
 Schedule::command('assinafy:sincronizar')
-    ->everyFifteenMinutes()
+    ->hourlyAt(25)
     ->withoutOverlapping()
     ->before(fn () => $prepararLog('assinafy-cron.log'))
     ->appendOutputTo(storage_path('logs/assinafy-cron.log'));
