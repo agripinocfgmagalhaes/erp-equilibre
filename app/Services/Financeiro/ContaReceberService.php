@@ -32,9 +32,13 @@ class ContaReceberService
             throw new InvalidArgumentException("Valor excede o saldo em aberto do título (restam R$ " . number_format($restante, 2, ',', '.') . ").");
         }
 
-        $contaBancariaId = $contaBancariaId ?? $conta->conta_bancaria_id;
+        $contaBancariaId = $contaBancariaId ?: $conta->conta_bancaria_id;
 
-        if ($contaBancariaId && ! ContaBancaria::whereKey($contaBancariaId)->where('ativo', true)->exists()) {
+        if (! $contaBancariaId) {
+            throw new InvalidArgumentException('Informe a conta bancária para realizar a baixa.');
+        }
+
+        if (! ContaBancaria::whereKey($contaBancariaId)->where('ativo', true)->exists()) {
             throw new InvalidArgumentException('Conta bancária inválida ou inativa.');
         }
 

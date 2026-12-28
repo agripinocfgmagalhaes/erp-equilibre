@@ -90,7 +90,7 @@ class ContaPagarResource extends Resource
                             }
                         }
                     }),
-                Select::make('conta_bancaria_id')->label('Conta Bancária')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable()->live()
+                Select::make('conta_bancaria_id')->label('Conta Bancária')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable()->required(fn (?ContaPagar $record) => $record !== null && in_array($record->status, ['pago', 'parcial'], true))->live()
                     ->helperText(function (Get $get) {
                         $projId = $get('projeto_id');
                         $cbId = $get('conta_bancaria_id');

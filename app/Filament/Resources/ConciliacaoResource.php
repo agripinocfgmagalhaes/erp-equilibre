@@ -99,15 +99,21 @@ class ConciliacaoResource extends Resource
                         ];
                     })
                     ->action(function (LancamentoBancario $record, array $data) {
+                        if (! $record->conta_bancaria_id) {
+                            Notification::make()->title('Lançamento sem conta bancária vinculada')->danger()->send();
+                            return;
+                        }
                         if ($data['destino'] === 'vincular_cp') {
                             $conta = \App\Models\ContaPagar::find($data['titulo_id']);
                             if (! $conta || \App\Models\LancamentoBancario::tituloCoberto('saida', $conta, $record->id)) { \Filament\Notifications\Notification::make()->title('Título já coberto por outro lançamento do extrato (ou não selecionado)')->danger()->send(); return; }
-                            \App\Models\ContaPagar::withoutEvents(fn () => $conta?->darBaixa($record->valor, $record->data->toDateString()));
+                            \App\Models\ContaPagar::withoutEvents(fn () => $conta?->darBaixa($record->valor, $record->data->toDateString(), $record->conta_bancaria_id));
+                            $conta?->refresh();
+                            $conta?->update(['conciliado_bancariamente' => true, 'conta_bancaria_id' => $record->conta_bancaria_id]);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'vincular_cr') {
                             $conta = \App\Models\ContaReceber::find($data['titulo_id']);
                             if (! $conta || \App\Models\LancamentoBancario::tituloCoberto('entrada', $conta, $record->id)) { \Filament\Notifications\Notification::make()->title('Título já coberto por outro lançamento do extrato (ou não selecionado)')->danger()->send(); return; }
-                            \App\Models\ContaReceber::withoutEvents(fn () => $conta?->update(['status' => 'recebido', 'valor_recebido' => $record->valor, 'data_recebimento' => $record->data, 'conciliado_bancariamente' => true]));
+                            \App\Models\ContaReceber::withoutEvents(fn () => $conta?->update(['status' => 'recebido', 'valor_recebido' => $record->valor, 'data_recebimento' => $record->data, 'conta_bancaria_id' => $record->conta_bancaria_id, 'conciliado_bancariamente' => true]));
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'gerar_cp') {
                             [$contatoTipo, $contatoId] = str_contains($data['contato_key'] ?? '', '|') ? explode('|', $data['contato_key'], 2) : [null, null];
@@ -118,22 +124,26 @@ class ConciliacaoResource extends Resource
                                 'plano_conta_id' => $data['plano_conta_id'] ?? null,
                                 'projeto_id' => $data['projeto_id'] ?? null,
                                 'fase_padrao_id' => $data['fase_padrao_id'] ?? null,
+                                'conta_bancaria_id' => $record->conta_bancaria_id,
                                 'valor' => $record->valor,
                                 'valor_pago' => $record->valor,
                                 'data_vencimento' => $record->data,
                                 'data_pagamento' => $record->data,
                                 'status' => 'pago',
+                                'conciliado_bancariamente' => true,
                             ]);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $novaConta->id]);
                         } elseif ($data['destino'] === 'gerar_cr') {
                             $novaConta = \App\Models\ContaReceber::create([
                                 'descricao' => $record->descricao,
                                 'cliente_id' => $data['cliente_id'] ?? null,
+                                'conta_bancaria_id' => $record->conta_bancaria_id,
                                 'valor' => $record->valor,
                                 'valor_recebido' => $record->valor,
                                 'data_vencimento' => $record->data,
                                 'data_recebimento' => $record->data,
                                 'status' => 'recebido',
+                                'conciliado_bancariamente' => true,
                             ]);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $novaConta->id]);
                         }

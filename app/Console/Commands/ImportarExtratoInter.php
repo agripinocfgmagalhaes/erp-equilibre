@@ -186,14 +186,20 @@ class ImportarExtratoInter extends Command
                 if ($origemTipoEspelho === 'conta_receber' && $origemIdEspelho) {
                     $crConc = ContaReceber::find($origemIdEspelho);
                     if ($crConc) {
-                        $crConc->update(['conciliado_bancariamente' => true]);
+                        $crConc->update([
+                            'conciliado_bancariamente' => true,
+                            'conta_bancaria_id' => $contaBancaria->id,
+                        ]);
                     }
                 }
 
                 if ($origemTipoEspelho === 'conta_pagar' && $origemIdEspelho) {
                     $cpConc = ContaPagar::find($origemIdEspelho);
                     if ($cpConc) {
-                        $upd = ['conciliado_bancariamente' => true];
+                        $upd = [
+                            'conciliado_bancariamente' => true,
+                            'conta_bancaria_id' => $contaBancaria->id,
+                        ];
                         $idDet = [
                             (string) ($detalhePix['detalhes']['codigoSolicitacao'] ?? ''),
                             (string) ($detalhePix['detalhes']['endToEndId'] ?? ''),
@@ -227,7 +233,10 @@ class ImportarExtratoInter extends Command
                         $conta->darBaixa((float) $lancamento->valor, $lancamento->data->toDateString(), $contaBancaria->id);
                     }
                     $conta->refresh();
-                    $upd = ['conciliado_bancariamente' => true];
+                    $upd = [
+                        'conciliado_bancariamente' => true,
+                        'conta_bancaria_id' => $contaBancaria->id,
+                    ];
                     if ($conta->inter_pix_e2e_id && ! in_array(strtoupper((string) $conta->inter_pix_status), InterPixPagamentoService::STATUS_REENVIO_LIBERADO, true)) {
                         $upd['inter_pix_status'] = 'REALIZADO';
                     }
@@ -441,6 +450,10 @@ class ImportarExtratoInter extends Command
 
     private function vincularEntradaAoTitulo(LancamentoBancario $lancamento, ContaReceber $conta, int $contaBancariaId, bool $pagoViaBoletoInter = false): void
     {
+        if (! $contaBancariaId) {
+            throw new \InvalidArgumentException('Conta bancária obrigatória para conciliar entrada.');
+        }
+
         $lancamento->update([
             'conciliado' => true,
             'conciliado_em' => now(),
@@ -456,7 +469,10 @@ class ImportarExtratoInter extends Command
         }
 
         $conta->refresh();
-        $conta->update(['conciliado_bancariamente' => true]);
+        $conta->update([
+            'conciliado_bancariamente' => true,
+            'conta_bancaria_id' => $contaBancariaId,
+        ]);
     }
 
     private function consumirDetalhePixEntrada(array &$detalhesPixEntrada, string $data, float $valor, string $descricao): ?array

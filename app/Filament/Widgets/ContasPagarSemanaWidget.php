@@ -89,17 +89,24 @@ class ContasPagarSemanaWidget extends BaseWidget
                             ->label('Data do Pagamento')
                             ->displayFormat('d/m/Y')
                             ->required(),
+                        \Filament\Forms\Components\Select::make('conta_bancaria_id')
+                            ->label('Conta Bancária')
+                            ->options(fn () => \App\Models\ContaBancaria::where('ativo', true)->pluck('nome', 'id'))
+                            ->searchable()
+                            ->native(false)
+                            ->required(),
                     ])
                     ->fillForm(fn (ContaPagar $record) => [
                         'valor_pago' => $record->valor,
                         'data_pagamento' => now('America/Fortaleza')->toDateString(),
+                        'conta_bancaria_id' => $record->conta_bancaria_id,
                     ])
                     ->action(function (ContaPagar $record, array $data) {
                         try {
                             $record->darBaixa(
                                 (float) $data['valor_pago'],
                                 (string) $data['data_pagamento'],
-                                $record->conta_bancaria_id
+                                (int) $data['conta_bancaria_id']
                             );
                             Notification::make()->title('Baixa realizada')->success()->send();
                         } catch (\Throwable $e) {

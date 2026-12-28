@@ -45,20 +45,16 @@ class ContaReceber extends Model
             $quitado = (float) $conta->valor > 0 && (float) $conta->valor_recebido >= ((float) $conta->valor - 1.00);
             if ($quitado) {
                 $conta->status = 'recebido';
-                return;
-            }
-
-            if ((float) $conta->valor_recebido > 0 && $conta->status !== 'parcial') {
+            } elseif ((float) $conta->valor_recebido > 0 && $conta->status !== 'parcial') {
                 $conta->status = 'parcial';
-                return;
-            }
-
-            if ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->isPast()) {
+            } elseif ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->isPast()) {
                 $conta->status = 'vencido';
+            } elseif ($conta->status === 'vencido' && $conta->data_vencimento && ! $conta->data_vencimento->isPast()) {
+                $conta->status = 'aberto';
             }
 
-            if ($conta->status === 'vencido' && $conta->data_vencimento && ! $conta->data_vencimento->isPast()) {
-                $conta->status = 'aberto';
+            if (in_array($conta->status, ['recebido', 'parcial'], true) && empty($conta->conta_bancaria_id)) {
+                throw new \InvalidArgumentException('Conta bancária é obrigatória para títulos recebidos ou parciais.');
             }
         });
     }

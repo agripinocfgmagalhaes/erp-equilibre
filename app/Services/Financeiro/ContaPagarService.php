@@ -19,9 +19,13 @@ class ContaPagarService
             throw new InvalidArgumentException('Valor pago deve ser maior que zero.');
         }
 
-        $contaBancariaId = $contaBancariaId ?? $conta->conta_bancaria_id;
+        $contaBancariaId = $contaBancariaId ?: $conta->conta_bancaria_id;
 
-        if ($contaBancariaId && ! ContaBancaria::whereKey($contaBancariaId)->where('ativo', true)->exists()) {
+        if (! $contaBancariaId) {
+            throw new InvalidArgumentException('Informe a conta bancária para realizar a baixa.');
+        }
+
+        if (! ContaBancaria::whereKey($contaBancariaId)->where('ativo', true)->exists()) {
             throw new InvalidArgumentException('Conta bancária inválida ou inativa.');
         }
 

@@ -84,6 +84,10 @@ class ContaPagar extends Model
             if ($conta->status === 'aberto' && $conta->data_vencimento && $conta->data_vencimento->lt(today())) {
                 $conta->status = 'vencido';
             }
+
+            if (in_array($conta->status, ['pago', 'parcial'], true) && empty($conta->conta_bancaria_id)) {
+                throw new \InvalidArgumentException('Conta bancária é obrigatória para títulos pagos ou parciais.');
+            }
         });
     }
 }

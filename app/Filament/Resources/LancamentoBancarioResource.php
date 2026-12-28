@@ -404,26 +404,28 @@ class LancamentoBancarioResource extends Resource
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => null,
                                 'observacoes' => trim(($record->observacoes ? $record->observacoes . ' | ' : '') . 'Conciliado sem título: ' . ($data['motivo'] ?? ''))]);
                         } elseif ($data['destino'] === 'vincular_cp') {
+                            if (! $record->conta_bancaria_id) throw new \InvalidArgumentException('Lançamento bancário sem conta bancária vinculada.');
                             $conta = \App\Models\ContaPagar::find($data['titulo_id']);
                             if (! $conta) throw new \InvalidArgumentException('Selecione um título para vincular.');
                             if (\App\Models\LancamentoBancario::tituloCoberto('saida', $conta, $record->id)) throw new \InvalidArgumentException('Este título já está totalmente coberto por outro lançamento do extrato. Se o banco recebeu em duplicidade, trate como pagamento em duplicidade (devolução/crédito) em vez de conciliar de novo.');
                             if ($conta && ! in_array($conta->status, ['pago', 'cancelado'], true)) {
-                                $conta->darBaixa($record->valor, $record->data->toDateString());
+                                $conta->darBaixa($record->valor, $record->data->toDateString(), $record->conta_bancaria_id);
                             }
                             $conta?->refresh();
-                            $updatesCr = ['conciliado_bancariamente' => true];
+                            $updatesCr = ['conciliado_bancariamente' => true, 'conta_bancaria_id' => $record->conta_bancaria_id];
                             if ($conta && empty($conta->inter_nosso_numero) && preg_match('/RECEBIMENTO\\s+TITULO.*?(\\d+)\\s*$/i', (string) $record->descricao, $mNosso)) {
                                 $updatesCr['inter_nosso_numero'] = ltrim($mNosso[1], '0');
                             }
                             $conta?->update($updatesCr);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'vincular_cr') {
+                            if (! $record->conta_bancaria_id) throw new \InvalidArgumentException('Lançamento bancário sem conta bancária vinculada.');
                             $conta = \App\Models\ContaReceber::find($data['titulo_id']);
                             if (! $conta) throw new \InvalidArgumentException('Selecione um título para vincular.');
                             if (\App\Models\LancamentoBancario::tituloCoberto('entrada', $conta, $record->id)) throw new \InvalidArgumentException('Este título já está totalmente coberto por outro lançamento do extrato. Se o banco recebeu em duplicidade, trate como pagamento em duplicidade (devolução/crédito) em vez de conciliar de novo.');
                             $saldoAtualConta = round((float) $conta->valor - (float) $conta->valor_recebido, 2);
                             if ($conta->status === 'recebido' && $saldoAtualConta > 0.01) {
-                                $conta->update(['status' => 'parcial']);
+                                $conta->update(['status' => 'parcial', 'conta_bancaria_id' => $conta->conta_bancaria_id ?: $record->conta_bancaria_id]);
                             }
                             if ($conta && ! in_array($conta->status, ['recebido', 'cancelado'], true)) {
                                 $ids = ! empty($data['quitar_outros'])
@@ -443,19 +445,20 @@ class LancamentoBancarioResource extends Resource
                                         // o último título recebe também a diferença (juros/multa = valor_recebido - valor)
                                         $pagar = $t->id === $ultimoId ? $restante : min($saldo, $restante);
                                         if ($pagar <= 0) continue;
-                                        $svc->darBaixa($t, $pagar, $record->data->toDateString(), null, true);
+                                        $svc->darBaixa($t, $pagar, $record->data->toDateString(), $record->conta_bancaria_id, true);
                                         $restante = round($restante - $pagar, 2);
                                     }
                                 });
                             }
                             $conta?->refresh();
-                            $updatesCr = ['conciliado_bancariamente' => true];
+                            $updatesCr = ['conciliado_bancariamente' => true, 'conta_bancaria_id' => $record->conta_bancaria_id];
                             if ($conta && empty($conta->inter_nosso_numero) && preg_match('/RECEBIMENTO\\s+TITULO.*?(\\d+)\\s*$/i', (string) $record->descricao, $mNosso)) {
                                 $updatesCr['inter_nosso_numero'] = ltrim($mNosso[1], '0');
                             }
                             $conta?->update($updatesCr);
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $conta?->id]);
                         } elseif ($data['destino'] === 'gerar_cp') {
+                            if (! $record->conta_bancaria_id) throw new \InvalidArgumentException('Lançamento bancário sem conta bancária vinculada.');
                             $rawContato = (string) ($data['contato_key'] ?? '');
                             if (str_starts_with($rawContato, 'novo|')) {
                                 $nomeNovo = trim(substr($rawContato, 5));
@@ -525,15 +528,17 @@ class LancamentoBancarioResource extends Resource
                                 'valor_pago' => $record->valor,
                                 'data_vencimento' => $record->data,
                                 'data_pagamento' => $record->data,
+                                'conta_bancaria_id' => $record->conta_bancaria_id,
                                 'status' => 'pago',
                                 'conciliado_bancariamente' => true,
                             ]);
-                            $novaConta->forceFill(['conta_bancaria_id' => $record->conta_bancaria_id])->saveQuietly();
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $novaConta->id]);
                         } elseif ($data['destino'] === 'gerar_cr') {
+                            if (! $record->conta_bancaria_id) throw new \InvalidArgumentException('Lançamento bancário sem conta bancária vinculada.');
                             $novaConta = \App\Models\ContaReceber::create([
                                 'descricao' => $record->descricao,
                                 'cliente_id' => $data['cliente_id'] ?? null,
+                                'conta_bancaria_id' => $record->conta_bancaria_id,
                                 'valor' => $record->valor,
                                 'valor_recebido' => $record->valor,
                                 'data_vencimento' => $record->data,
@@ -541,7 +546,6 @@ class LancamentoBancarioResource extends Resource
                                 'status' => 'recebido',
                                 'conciliado_bancariamente' => true,
                             ]);
-                            $novaConta->forceFill(['conta_bancaria_id' => $record->conta_bancaria_id])->saveQuietly();
                             $record->update(['conciliado' => true, 'conciliado_em' => now(), 'conciliado_por' => auth()->id(), 'origem_id' => $novaConta->id]);
                         }
                         Notification::make()->title('Lançamento conciliado')->success()->send();

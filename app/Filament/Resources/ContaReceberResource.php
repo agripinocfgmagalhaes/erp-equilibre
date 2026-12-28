@@ -52,7 +52,7 @@ class ContaReceberResource extends Resource
                 TextInput::make('numero_documento')->label('Nº Documento')->maxLength(50),
                 Select::make('cliente_id')->label('Cliente')->options(Cliente::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable(),
                 Select::make('plano_conta_id')->label('Plano de Conta')->options(PlanoConta::where('tipo', 'receita')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable(),
-                Select::make('conta_bancaria_id')->label('Conta Bancária')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable(),
+                Select::make('conta_bancaria_id')->label('Conta Bancária')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->nullable()->required(fn (?ContaReceber $record) => $record !== null && in_array($record->status, ['recebido', 'parcial'], true)),
                 Select::make('projeto_id')->label('Empreendimento')->options(Projeto::pluck('nome', 'id'))->searchable()->native(false)->nullable(),
                 Toggle::make('cancelado')->label('Cancelado')->default(false)
                     ->afterStateHydrated(fn ($component, $record) => $component->state($record?->status === 'cancelado'))
@@ -144,7 +144,7 @@ class ContaReceberResource extends Resource
                     DatePicker::make('data_recebimento')->label('Data do Recebimento')->displayFormat('d/m/Y')->default(now())->required(),
                     Select::make('conta_bancaria_id')->label('Conta Bancária')->options(ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false)->required(),
                 ])
-                ->fillForm(fn (ContaReceber $record) => ['valor_recebido' => round((float) $record->valor - (float) $record->valor_recebido, 2)])
+                ->fillForm(fn (ContaReceber $record) => ['valor_recebido' => round((float) $record->valor - (float) $record->valor_recebido, 2), 'conta_bancaria_id' => $record->conta_bancaria_id])
                 ->action(function (ContaReceber $record, array $data) {
                     try {
                         $r = app(\App\Services\Financeiro\ContaReceberService::class)->darBaixa($record, (float) $data['valor_recebido'], $data['data_recebimento'], $data['conta_bancaria_id'] ?? null, true);
