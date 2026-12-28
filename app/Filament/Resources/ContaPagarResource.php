@@ -135,10 +135,10 @@ class ContaPagarResource extends Resource
             ->contentGrid(fn () => $livewire->isListLayout() ? null : ['md' => 2, 'lg' => 3])
             ->filters([
                 SelectFilter::make('status')->options(['aberto' => 'Aberto', 'pago' => 'Pago', 'vencido' => 'Vencido', 'cancelado' => 'Cancelado']),
-                SelectFilter::make('projeto_id')->label('Empreendimento')->relationship('projeto', 'nome')->searchable()->preload(),
-                SelectFilter::make('plano_conta_id')->label('Plano de Conta')->relationship('planoConta', 'nome')->searchable()->preload(),
-                SelectFilter::make('fase_padrao_id')->label('Tipo')->relationship('fasePadrao', 'nome')->searchable()->preload(),
-                SelectFilter::make('conta_bancaria_id')->label('Conta Bancária')->relationship('contaBancaria', 'nome')->searchable()->preload(),
+                SelectFilter::make('projeto_id')->label('Empreendimento')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_projetos_opcoes', now()->addMinutes(30), fn (): array => \App\Models\Projeto::query()->orderBy('nome')->pluck('nome', 'id')->all())),
+                SelectFilter::make('plano_conta_id')->label('Plano de Conta')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_planos_conta_opcoes', now()->addMinutes(30), fn (): array => \App\Models\PlanoConta::query()->orderBy('nome')->pluck('nome', 'id')->all())),
+                SelectFilter::make('fase_padrao_id')->label('Tipo')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_fases_padrao_opcoes', now()->addMinutes(30), fn (): array => \App\Models\FasePadrao::query()->orderBy('nome')->pluck('nome', 'id')->all())),
+                SelectFilter::make('conta_bancaria_id')->label('Conta Bancária')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_contas_bancarias_opcoes', now()->addMinutes(30), fn (): array => \App\Models\ContaBancaria::query()->orderBy('nome')->pluck('nome', 'id')->all())),
                 Filter::make('data_vencimento')
                     ->form([
                         DatePicker::make('de')->label('Vencimento de'),
