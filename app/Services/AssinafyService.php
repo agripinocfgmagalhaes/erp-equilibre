@@ -471,6 +471,89 @@ class AssinafyService
         return $envio->fresh(['documentos']);
     }
 
+    public function reenviarConvites(AssinafyEnvio $envio, ?string $emailFiltro = null): array
+    {
+        $emailFiltroNorm = $emailFiltro ? mb_strtolower(trim($emailFiltro)) : null;
+        $enviados = 0;
+        $detalhes = [];
+        $erros = [];
+
+        foreach ($envio->documentos()->whereNotNull('assinafy_document_id')->get() as $doc) {
+            if (in_array($doc->status, ['assinado', 'cancelado', 'recusado'], true)) {
+                continue;
+            }
+
+            $data = is_array($doc->ultimo_payload_json) ? $doc->ultimo_payload_json : [];
+            $assignmentId = $data['assignment']['id'] ?? null;
+            $apiSigners = $data['assignment']['signers'] ?? $data['signers'] ?? [];
+
+            if (! $assignmentId || empty($apiSigners)) {
+                $respDoc = $this->http()->get("{$this->baseUrl}/documents/{$doc->assinafy_document_id}");
+                if (! $respDoc->successful()) {
+                    $erros[] = "{$doc->tipoLabel()}: falha ao consultar documento na Assinafy (HTTP {$respDoc->status()}).";
+                    continue;
+                }
+                $data = $respDoc->json('data') ?? $respDoc->json() ?? [];
+                $doc->update(['ultimo_payload_json' => $data]);
+                $assignmentId = $data['assignment']['id'] ?? null;
+                $apiSigners = $data['assignment']['signers'] ?? $data['signers'] ?? [];
+            }
+
+            if (! $assignmentId || ! is_array($apiSigners) || count($apiSigners) === 0) {
+                $erros[] = "{$doc->tipoLabel()}: assignment ou signatários não encontrados na Assinafy.";
+                continue;
+            }
+
+            foreach ($apiSigners as $as) {
+                if (! is_array($as)) {
+                    continue;
+                }
+
+                $signerId = $as['id'] ?? $as['signer_id'] ?? $as['signer']['id'] ?? null;
+                $email = mb_strtolower(trim((string) ($as['email'] ?? $as['signer']['email'] ?? '')));
+                $nome = (string) ($as['name'] ?? $as['full_name'] ?? $as['signer']['name'] ?? $as['signer']['full_name'] ?? $email);
+                $stSig = mb_strtolower((string) ($as['status'] ?? $as['assignment_status'] ?? ''));
+
+                $jaAssinou = ! empty($as['completed'])
+                    || ! empty($as['signed_at'])
+                    || in_array($stSig, ['signed', 'completed', 'done'], true);
+
+                if ($jaAssinou || ! $signerId) {
+                    continue;
+                }
+
+                if ($emailFiltroNorm && $email !== $emailFiltroNorm) {
+                    continue;
+                }
+
+                $resp = $this->http()->put(
+                    "{$this->baseUrl}/documents/{$doc->assinafy_document_id}/assignments/{$assignmentId}/signers/{$signerId}/resend"
+                );
+
+                if ($resp->successful()) {
+                    $enviados++;
+                    $detalhes[] = "{$doc->tipoLabel()} → {$nome}";
+                } else {
+                    $msgApi = (string) ($resp->json('message') ?? $resp->body());
+                    $erros[] = "{$doc->tipoLabel()} → {$nome}: {$msgApi}";
+                }
+            }
+        }
+
+        if ($enviados > 0) {
+            $envio->update([
+                'ultimo_evento_em' => now(),
+                'ultimo_evento_tipo' => 'reenvio_convite',
+            ]);
+        }
+
+        return [
+            'enviados' => $enviados,
+            'detalhes' => $detalhes,
+            'erros' => $erros,
+        ];
+    }
+
     public function baixarPdfCertificado(AssinafyDocumento $doc): ?string
     {
         if (! $doc->assinafy_document_id) {

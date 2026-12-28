@@ -10,6 +10,8 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages;
 use FadilAndrian\FilamentMobileLayout\MobileLayoutPlugin;
 use Filament\Panel;
+use Illuminate\Support\HtmlString;
+use Filament\View\PanelsRenderHook;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Widgets;
@@ -81,6 +83,24 @@ class AdminPanelProvider extends PanelProvider
             )
             ->plugin(
                 MobileLayoutPlugin::make()->withoutBottomNav(),
+            )
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): HtmlString => new HtmlString('
+                    <link rel="manifest" href="/manifest.json">
+                    <meta name="theme-color" content="#09090b">
+                    <meta name="apple-mobile-web-app-capable" content="yes">
+                    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+                    <meta name="apple-mobile-web-app-title" content="Equilibre">
+                    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+                    <script>
+                        if ("serviceWorker" in navigator) {
+                            window.addEventListener("load", () => {
+                                navigator.serviceWorker.register("/sw.js").catch(() => {});
+                            });
+                        }
+                    </script>
+                '),
             )
             ->middleware([
                 EncryptCookies::class,

@@ -85,7 +85,7 @@ class ContaReceberResource extends Resource
                 ->falseLabel('Não'),
             SelectFilter::make('status')->options(['aberto' => 'Aberto', 'recebido' => 'Recebido', 'vencido' => 'Vencido', 'cancelado' => 'Cancelado']),
             SelectFilter::make('projeto_id')->label('Empreendimento')->relationship('projeto', 'nome')->searchable()->preload(),
-            SelectFilter::make('cliente_id')->label('Cliente')->relationship('cliente', 'nome')->searchable()->preload(),
+            SelectFilter::make('cliente_id')->label('Cliente')->relationship('cliente', 'nome')->searchable(),
             SelectFilter::make('plano_conta_id')->label('Plano de Conta')->relationship('planoConta', 'nome')->searchable()->preload(),
             SelectFilter::make('conta_bancaria_id')->label('Conta Bancária')->relationship('contaBancaria', 'nome')->searchable()->preload(),
             Filter::make('data_vencimento')
@@ -417,7 +417,7 @@ class ContaReceberResource extends Resource
                 }),
             DeleteBulkAction::make(),
         ])])
-        ->defaultSort('data_vencimento')->dragReorderableColumns()->stickableColumns();
+        ->defaultSort('data_vencimento');
     }
     protected static function getListTableColumns(): array
     {
@@ -438,8 +438,7 @@ class ContaReceberResource extends Resource
                 ->description(fn (ContaReceber $record): ?string => (float) $record->juros_multa > 0
                     ? '+ R$ ' . number_format((float) $record->juros_multa, 2, ',', '.') . ' j/m'
                     : null
-                )
-                ->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
+                ),
             TextColumn::make('juros_multa')->label('Juros/Multa')->money('BRL')->alignEnd()->sortable()->toggleable(isToggledHiddenByDefault: true)->color(fn ($state) => (float) $state > 0 ? 'success' : 'gray')->summarize(\Filament\Tables\Columns\Summarizers\Sum::make()->money('BRL')->label('Total')),
             TextColumn::make('contaBancaria.nome')->sortable()->label('Conta Bancária')->searchable()->placeholder('—'),
             TextColumn::make('status')->sortable()->label('Status')->badge()

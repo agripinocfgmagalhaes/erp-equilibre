@@ -338,12 +338,17 @@
     {{-- CABEÇALHO FIXO --}}
     <div class="fi-section ds-header">
         <div>
-            <div class="ds-title">
-                {{ $cliente?->nome ?? 'Unidade sem comprador vinculado' }}
+            <div class="ds-title" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                <span>{{ $cliente?->nome ?? 'Unidade sem comprador vinculado' }}</span>
+                @if(filled($unidadeCabecalho ?? null))
+                    <x-filament::badge color="gray" size="sm">
+                        {{ $unidadeCabecalho }}
+                    </x-filament::badge>
+                @endif
             </div>
             <div class="ds-meta">
-                @if($unidade)
-                    <span><strong>{{ $unidade->projeto?->nome ?? 'Projeto' }}</strong> • Unid. <strong>{{ $unidade->identificacao }}</strong></span>
+                @if(filled($cliente?->conjuge_nome))
+                    <span>Cônjuge: <strong>{{ $cliente->conjuge_nome }}</strong></span>
                 @endif
                 @if($contrato?->numero)
                     <span>Contrato <strong>#{{ $contrato->numero }}</strong></span>

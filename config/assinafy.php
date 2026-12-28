@@ -11,5 +11,6 @@ return [
     'representante' => [
         'nome' => env('ASSINAFY_REPRESENTANTE_NOME', ''),
         'email' => env('ASSINAFY_REPRESENTANTE_EMAIL', ''),
+        'whatsapp' => env('ASSINAFY_REPRESENTANTE_WHATSAPP', ''),
     ],
 ];

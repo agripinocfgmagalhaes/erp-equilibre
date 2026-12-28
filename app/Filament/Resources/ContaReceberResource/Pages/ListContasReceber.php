@@ -1,6 +1,5 @@
 <?php
 namespace App\Filament\Resources\ContaReceberResource\Pages;
-use Asmit\ResizedColumn\HasResizableColumn;
 use Filament\Support\Enums\Width;
 use Filament\Actions\CreateAction;
 use Filament\Actions\Action;
@@ -15,7 +14,7 @@ use Filament\Actions\ExportAction;
 use App\Filament\Exports\ContaReceberExporter;
 class ListContasReceber extends ListRecords
 {
-    use HasToggleableTable, HasResizableColumn;
+    use HasToggleableTable;
     protected static string $resource = ContaReceberResource::class;
     protected Width|string|null $maxContentWidth = 'full';
     public function getTabs(): array
@@ -25,10 +24,10 @@ class ListContasReceber extends ListRecords
             'todos' => \Filament\Schemas\Components\Tabs\Tab::make('Todos'),
             'em_aberto' => \Filament\Schemas\Components\Tabs\Tab::make('Em aberto')->icon('heroicon-o-clock')
                 ->modifyQueryUsing(fn ($query) => $query->whereIn('status', $pendentes))
-                ->badge(fn () => ContaReceber::whereIn('status', $pendentes)->count()),
+                ->badge(fn () => \Illuminate\Support\Facades\Cache::remember('cr_tab_aberto_cnt', 30, fn () => ContaReceber::whereIn('status', $pendentes)->count())),
             'vencidos' => \Filament\Schemas\Components\Tabs\Tab::make('Vencidos')->icon('heroicon-o-exclamation-triangle')
-                ->modifyQueryUsing(fn ($query) => $query->whereIn('status', $pendentes)->whereDate('data_vencimento', '<', today()))
-                ->badge(fn () => ContaReceber::whereIn('status', $pendentes)->whereDate('data_vencimento', '<', today())->count())
+                ->modifyQueryUsing(fn ($query) => $query->whereIn('status', $pendentes)->where('data_vencimento', '<', now()->toDateString()))
+                ->badge(fn () => \Illuminate\Support\Facades\Cache::remember('cr_tab_vencido_cnt', 30, fn () => ContaReceber::whereIn('status', $pendentes)->where('data_vencimento', '<', now()->toDateString())->count()))
                 ->badgeColor('danger'),
             'recebidos' => \Filament\Schemas\Components\Tabs\Tab::make('Recebidos')->icon('heroicon-o-check-circle')
                 ->modifyQueryUsing(fn ($query) => $query->where('status', 'recebido')),
@@ -45,10 +44,10 @@ class ListContasReceber extends ListRecords
                     \Filament\Schemas\Components\Grid::make(2)->schema([
                         \Filament\Forms\Components\TextInput::make('descricao')->label('Descrição')->required()->maxLength(180)->columnSpanFull(),
                         \Filament\Forms\Components\TextInput::make('numero_documento')->label('Nº Documento')->maxLength(40),
-                        \Filament\Forms\Components\Select::make('cliente_id')->label('Cliente')->options(\App\Models\Cliente::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false),
-                        \Filament\Forms\Components\Select::make('plano_conta_id')->label('Plano de Conta')->options(\App\Models\PlanoConta::where('tipo', 'receita')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false),
-                        \Filament\Forms\Components\Select::make('conta_bancaria_id')->label('Conta Bancária')->options(\App\Models\ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false),
-                        \Filament\Forms\Components\Select::make('projeto_id')->label('Empreendimento')->options(\App\Models\Projeto::pluck('nome', 'id'))->searchable()->native(false),
+                        \Filament\Forms\Components\Select::make('cliente_id')->label('Cliente')->options(fn () => \App\Models\Cliente::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false),
+                        \Filament\Forms\Components\Select::make('plano_conta_id')->label('Plano de Conta')->options(fn () => \App\Models\PlanoConta::where('tipo', 'receita')->where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false),
+                        \Filament\Forms\Components\Select::make('conta_bancaria_id')->label('Conta Bancária')->options(fn () => \App\Models\ContaBancaria::where('ativo', true)->pluck('nome', 'id'))->searchable()->native(false),
+                        \Filament\Forms\Components\Select::make('projeto_id')->label('Empreendimento')->options(fn () => \App\Models\Projeto::pluck('nome', 'id'))->searchable()->native(false),
                         \Filament\Forms\Components\TextInput::make('valor')->label('Valor da parcela')->numeric()->prefix('R$')->step(0.01)->minValue(0.01)->required(),
                         \Filament\Forms\Components\TextInput::make('parcelas')->label('Qtd. de parcelas')->numeric()->minValue(1)->maxValue(360)->default(12)->required(),
                         \Filament\Forms\Components\DatePicker::make('primeiro_vencimento')->label('1º vencimento')->displayFormat('d/m/Y')->required(),

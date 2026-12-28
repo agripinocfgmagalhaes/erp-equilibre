@@ -16,38 +16,48 @@ class ContaReceberStatsWidget extends BaseWidget
 
     protected function getStats(): array
     {
-        $saldoExpr = 'valor - valor_recebido';
-        $hoje = now()->toDateString();
-        $baseAberta = ContaReceber::whereIn('status', ['aberto', 'vencido', 'parcial']);
+                $stats = \Illuminate\Support\Facades\Cache::remember('conta_receber_stats_widget_v1', 60, function () {
+            $hoje      = now()->toDateString();
+            $seteDias  = now()->addDays(7)->toDateString();
+            $inicioMes = now()->startOfMonth()->toDateString();
+            $fimMes    = now()->endOfMonth()->toDateString();
 
-        $aberto = (clone $baseAberta)->where('data_vencimento', '>=', $hoje)->sum(DB::raw($saldoExpr));
-        $vencido = (clone $baseAberta)->where('data_vencimento', '<', $hoje)->sum(DB::raw($saldoExpr));
-        $qtdVencido = (clone $baseAberta)->where('data_vencimento', '<', $hoje)->count();
-        $totalCarteira = $aberto + $vencido;
+            $cr = ContaReceber::query()->selectRaw("
+                COALESCE(SUM(CASE WHEN status IN ('aberto','vencido','parcial') AND data_vencimento >= ? THEN (valor - valor_recebido) ELSE 0 END), 0) AS aberto,
+                COALESCE(SUM(CASE WHEN status IN ('aberto','vencido','parcial') AND data_vencimento < ? THEN (valor - valor_recebido) ELSE 0 END), 0) AS vencido,
+                SUM(CASE WHEN status IN ('aberto','vencido','parcial') AND data_vencimento < ? THEN 1 ELSE 0 END) AS qtd_vencido,
+                COALESCE(SUM(CASE WHEN status IN ('recebido','parcial') AND data_recebimento BETWEEN ? AND ? THEN valor_recebido ELSE 0 END), 0) AS recebido_mes,
+                COALESCE(SUM(CASE WHEN status IN ('aberto','vencido','parcial') AND data_vencimento BETWEEN ? AND ? THEN (valor - valor_recebido) ELSE 0 END), 0) AS vencendo_7dias,
+                COALESCE(SUM(juros_multa), 0) AS juros_recebidos_total,
+                COALESCE(SUM(CASE WHEN data_recebimento BETWEEN ? AND ? THEN juros_multa ELSE 0 END), 0) AS juros_recebidos_mes,
+                COALESCE(AVG(CASE WHEN status IN ('aberto','vencido','parcial') AND data_vencimento < ? THEN DATEDIFF(?, data_vencimento) END), 0) AS prazo_medio_vencido,
+                COALESCE(AVG(CASE WHEN status IN ('recebido','parcial') AND data_recebimento IS NOT NULL AND data_recebimento > data_vencimento THEN DATEDIFF(data_recebimento, data_vencimento) END), 0) AS prazo_medio_atraso_pago
+            ", [$hoje, $hoje, $hoje, $inicioMes, $fimMes, $hoje, $seteDias, $inicioMes, $fimMes, $hoje, $hoje])->first();
 
-        $recebidoMes = ContaReceber::whereIn('status', ['recebido', 'parcial'])
-            ->whereMonth('data_recebimento', now()->month)
-            ->whereYear('data_recebimento', now()->year)
-            ->sum('valor_recebido');
+            $cp = ContaPagar::query()->selectRaw("
+                COALESCE(SUM(juros_multa), 0) AS juros_pagos_total,
+                COALESCE(AVG(CASE WHEN status = 'pago' AND data_pagamento IS NOT NULL AND data_pagamento > data_vencimento THEN DATEDIFF(data_pagamento, data_vencimento) END), 0) AS prazo_medio_cp_atraso
+            ")->first();
 
-        $vencendo7dias = (clone $baseAberta)
-            ->whereBetween('data_vencimento', [now(), now()->addDays(7)])
-            ->sum(DB::raw($saldoExpr));
+            return compact('cr', 'cp');
+        });
 
-        $inadimplencia = $totalCarteira > 0 ? ($vencido / $totalCarteira) * 100 : 0;
+        $cr = $stats['cr'];
+        $cp = $stats['cp'];
 
-        // Encargos recebidos e pagos por atraso
-        $jurosRecebidosTotal = (float) ContaReceber::sum('juros_multa');
-        $jurosRecebidosMes = (float) ContaReceber::whereMonth('data_recebimento', now()->month)
-            ->whereYear('data_recebimento', now()->year)
-            ->sum('juros_multa');
-        $jurosPagosTotal = (float) ContaPagar::sum('juros_multa');
-
-        // Prazo medio de inadimplencia (titulos vencidos em aberto hoje)
-        $prazoMedioVencido = (float) ((clone $baseAberta)
-            ->where('data_vencimento', '<', $hoje)
-            ->selectRaw('AVG(DATEDIFF(?, data_vencimento)) as media', [$hoje])
-            ->value('media') ?? 0);
+        $aberto               = (float) ($cr->aberto ?? 0);
+        $vencido              = (float) ($cr->vencido ?? 0);
+        $qtdVencido           = (int) ($cr->qtd_vencido ?? 0);
+        $totalCarteira        = $aberto + $vencido;
+        $recebidoMes          = (float) ($cr->recebido_mes ?? 0);
+        $vencendo7dias        = (float) ($cr->vencendo_7dias ?? 0);
+        $inadimplencia        = $totalCarteira > 0 ? ($vencido / $totalCarteira) * 100 : 0;
+        $jurosRecebidosTotal  = (float) ($cr->juros_recebidos_total ?? 0);
+        $jurosRecebidosMes    = (float) ($cr->juros_recebidos_mes ?? 0);
+        $jurosPagosTotal      = (float) ($cp->juros_pagos_total ?? 0);
+        $prazoMedioVencido    = (float) ($cr->prazo_medio_vencido ?? 0);
+        $prazoMedioAtrasoPago = (float) ($cr->prazo_medio_atraso_pago ?? 0);
+        $prazoMedioCpAtraso   = (float) ($cp->prazo_medio_cp_atraso ?? 0);
 
         // Prazo medio de atraso entre titulos ja recebidos apos o vencimento
         $prazoMedioAtrasoPago = (float) (ContaReceber::whereIn('status', ['recebido', 'parcial'])

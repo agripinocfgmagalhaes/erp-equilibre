@@ -11,7 +11,7 @@ class PlanilhaSyncController extends Controller
 {
     public function entradas(Request $request): JsonResponse
     {
-        $expected = (string) env('PLANILHA_SYNC_TOKEN', '');
+        $expected = (string) config('services.planilha_sync.token', '');
         $provided = (string) ($request->header('X-Sync-Token') ?? $request->query('token', ''));
 
         if ($expected === '' || ! hash_equals($expected, $provided)) {

@@ -89,17 +89,22 @@ class InterBoletoService
                 'cpfCnpj' => preg_replace('/\D/', '', $cliente->cpf),
                 'tipoPessoa' => strlen(preg_replace('/\D/', '', $cliente->cpf)) > 11 ? 'JURIDICA' : 'FISICA',
                 'nome' => $cliente->nome,
-                'endereco' => $cliente->logradouro ?? 'Nao informado',
-                'numero' => $cliente->numero ?? 'SN',
-                'bairro' => $cliente->bairro ?? 'Nao informado',
-                'cidade' => $cliente->cidade ?? 'Caucaia',
-                'uf' => $cliente->estado ?? 'CE',
+                'endereco' => trim((string) ($cliente->logradouro ?? '')) ?: 'Nao informado',
+                'numero' => trim((string) ($cliente->numero ?? '')) ?: 'SN',
+                'bairro' => trim((string) ($cliente->bairro ?? '')) ?: 'Nao informado',
+                'cidade' => trim((string) ($cliente->cidade ?? '')) ?: 'Caucaia',
+                'uf' => trim((string) ($cliente->estado ?? '')) ?: 'CE',
                 'cep' => strlen(preg_replace('/\D/', '', (string) ($cliente->cep ?? ''))) === 8 ? preg_replace('/\D/', '', (string) $cliente->cep) : '61600000',
             ],
             'mensagem' => ['linha1' => $conta->descricao],
             'multa' => ['codigo' => 'PERCENTUAL', 'taxa' => 2.00],
             'mora' => ['codigo' => 'TAXAMENSAL', 'taxa' => 1.00],
         ];
+
+        $complementoPagador = trim((string) ($cliente->complemento ?? ''));
+        if ($complementoPagador !== '') {
+            $payload['pagador']['complemento'] = mb_substr($complementoPagador, 0, 30);
+        }
 
         // E-mail do pagador (o Inter notifica o cliente); só envia se válido e com até 50 caracteres
         foreach (preg_split('/[;,\s]+/', (string) ($cliente->email ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $email) {
@@ -307,18 +312,23 @@ class InterBoletoService
                 'cpfCnpj' => $cpfCnpj,
                 'tipoPessoa' => strlen($cpfCnpj) > 11 ? 'JURIDICA' : 'FISICA',
                 'nome' => $cliente->nome,
-                'endereco' => $cliente->logradouro ?: 'Nao informado',
-                'numero' => $cliente->numero ?: 'SN',
-                'bairro' => $cliente->bairro ?: 'Nao informado',
-                'cidade' => $cliente->cidade ?: 'Caucaia',
-                'uf' => $cliente->estado ?: 'CE',
-                'cep' => preg_replace('/\D/', '', (string) ($cliente->cep ?: '61600000')) ?: '61600000',
+                'endereco' => trim((string) ($cliente->logradouro ?? '')) ?: 'Nao informado',
+                'numero' => trim((string) ($cliente->numero ?? '')) ?: 'SN',
+                'bairro' => trim((string) ($cliente->bairro ?? '')) ?: 'Nao informado',
+                'cidade' => trim((string) ($cliente->cidade ?? '')) ?: 'Caucaia',
+                'uf' => trim((string) ($cliente->estado ?? '')) ?: 'CE',
+                'cep' => strlen(preg_replace('/\D/', '', (string) ($cliente->cep ?? ''))) === 8 ? preg_replace('/\D/', '', (string) $cliente->cep) : '61600000',
             ],
             'mensagem' => [
                 'linha1' => mb_substr(trim((string) $conta->descricao) . ' (Atualizado)', 0, 78),
                 'linha2' => 'Venc. original ' . ($conta->data_vencimento?->format('d/m/Y') ?? '-') . ' - Encargos inclusos',
             ],
         ];
+
+        $complementoPagador = trim((string) ($cliente->complemento ?? ''));
+        if ($complementoPagador !== '') {
+            $payload['pagador']['complemento'] = mb_substr($complementoPagador, 0, 30);
+        }
 
         foreach (preg_split('/[;,\s]+/', (string) ($cliente->email ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $email) {
             if (filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($email) <= 50) {

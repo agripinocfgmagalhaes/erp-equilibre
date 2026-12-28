@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'planilha_sync' => [
+        'token' => env('PLANILHA_SYNC_TOKEN', ''),
+    ],
+
 ];

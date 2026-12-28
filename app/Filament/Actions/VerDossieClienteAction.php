@@ -48,8 +48,8 @@ class VerDossieClienteAction
 
                 return true;
             })
-            ->modalHeading(fn (Model $record): string => self::montarTitulo($record))
-            ->modalDescription(fn (Model $record): ?string => self::montarSubtitulo($record))
+            ->modalHeading('Dossiê do Cliente')
+            ->modalDescription(null)
             ->modalContent(fn (Model $record): View => view(
                 'filament.modals.dossie-cliente',
                 ['record' => $record]
@@ -518,11 +518,29 @@ class VerDossieClienteAction
         }
         $whatsappUrl = strlen($whatsDigito) >= 12 ? 'https://wa.me/' . $whatsDigito : null;
 
+        $unidadeCabecalho = null;
+        if ($unidade) {
+            $unidadeCabecalho = ($unidade->projeto?->nome ?? 'Projeto') . ' • Unid. ' . $unidade->identificacao;
+        } else {
+            $contaRef = $contas->first(fn (ContaReceber $c) => filled($c->numero_documento) || filled($c->projeto_id));
+            $projNome = $contaRef?->projeto?->nome;
+            $docNum   = trim((string) ($contaRef?->numero_documento ?? ''));
+
+            if ($projNome && $docNum !== '') {
+                $unidadeCabecalho = "{$projNome} • Unid. {$docNum}";
+            } elseif ($docNum !== '') {
+                $unidadeCabecalho = "Unid. {$docNum}";
+            } elseif ($projNome) {
+                $unidadeCabecalho = $projNome;
+            }
+        }
+
         return [
             'cliente'           => $cliente,
             'contrato'          => $contrato,
             'contratos'         => $contratos,
             'unidade'           => $unidade,
+            'unidadeCabecalho'  => $unidadeCabecalho,
             'contas'            => $contasFormatadas,
             'temTitulosLegados' => $temTitulosLegados,
             'whatsappUrl'       => $whatsappUrl,
