@@ -67,3 +67,17 @@ Schedule::command('boletos:emitir-proximos --dias=20')
     ->withoutOverlapping()
     ->before(fn () => $prepararLog('boletos-emissao-cron.log'))
     ->appendOutputTo(storage_path('logs/boletos-emissao-cron.log'));
+
+Schedule::command('backup:clean')
+    ->dailyAt('02:30')
+    ->timezone('America/Fortaleza')
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('backup-cron.log'))
+    ->appendOutputTo(storage_path('logs/backup-cron.log'));
+
+Schedule::command('backup:run')
+    ->dailyAt('03:00')
+    ->timezone('America/Fortaleza')
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('backup-cron.log'))
+    ->appendOutputTo(storage_path('logs/backup-cron.log'));

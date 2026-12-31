@@ -4,12 +4,12 @@
     </div>
     <div>
         <span class="font-semibold">Linha digitável:</span>
-        <div class="font-mono text-sm break-all bg-gray-100 dark:bg-gray-800 p-2 rounded">{{ $conta->inter_linha_digitavel }}</div>
+        <div style="font-family: monospace; font-size: 13px; word-break: break-all; overflow-wrap: anywhere; background: #f1f5f9; padding: 8px 10px; border-radius: 6px; margin-top: 4px; user-select: all;">{{ $conta->inter_linha_digitavel }}</div>
     </div>
     @if($conta->inter_pix_copia_cola)
     <div>
         <span class="font-semibold">PIX Copia e Cola:</span>
-        <div class="font-mono text-xs break-all bg-gray-100 dark:bg-gray-800 p-2 rounded">{{ $conta->inter_pix_copia_cola }}</div>
+        <div style="font-family: monospace; font-size: 12px; word-break: break-all; overflow-wrap: anywhere; background: #f1f5f9; padding: 8px 10px; border-radius: 6px; margin-top: 4px; user-select: all;">{{ $conta->inter_pix_copia_cola }}</div>
     </div>
     @endif
 </div>
