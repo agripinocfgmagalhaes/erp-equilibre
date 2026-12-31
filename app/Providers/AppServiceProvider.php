@@ -1,6 +1,5 @@
 <?php
 namespace App\Providers;
-
 use Livewire\Livewire;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,7 +13,6 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void {}
     public function boot(): void
     {
-
         Livewire::listen('render', function ($component) {
             if (! auth()->check() || ! property_exists($component, 'tableColumns') || empty($component->tableColumns)) {
                 return;
