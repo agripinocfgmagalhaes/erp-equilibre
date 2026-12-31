@@ -81,3 +81,10 @@ Schedule::command('backup:run')
     ->withoutOverlapping()
     ->before(fn () => $prepararLog('backup-cron.log'))
     ->appendOutputTo(storage_path('logs/backup-cron.log'));
+
+Schedule::command('backup:monitor')
+    ->dailyAt('03:30')
+    ->timezone('America/Fortaleza')
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('backup-cron.log'))
+    ->appendOutputTo(storage_path('logs/backup-cron.log'));
