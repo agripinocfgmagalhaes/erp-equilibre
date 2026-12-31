@@ -68,7 +68,7 @@ class UnidadeResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->options(['disponivel' => 'Disponível', 'reservado' => 'Reservado', 'vendido' => 'Vendido', 'indisponivel' => 'Indisponível']),
-                SelectFilter::make('projeto_id')->label('Projeto')->options(Projeto::pluck('nome', 'id'))->searchable(),
+                SelectFilter::make('projeto_id')->label('Projeto')->options(Projeto::pluck('nome', 'id'))->searchable()->multiple(),
             ])
             ->recordActions([
                 \Filament\Actions\ActionGroup::make([

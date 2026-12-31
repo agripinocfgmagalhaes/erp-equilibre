@@ -115,7 +115,7 @@ class RequisicaoCompraResource extends Resource
         ->contentGrid(fn () => $livewire->isListLayout() ? null : ['md' => 2, 'lg' => 3])
         ->filters([
             SelectFilter::make('status')->options(self::STATUS_LABELS),
-            SelectFilter::make('projeto_id')->label('Empreendimento')->options(Projeto::pluck('nome', 'id'))->searchable(),
+            SelectFilter::make('projeto_id')->label('Empreendimento')->options(Projeto::pluck('nome', 'id'))->searchable()->multiple(),
         ])
         ->recordActions([
             Action::make('enviarAprovacao')->label('Enviar p/ Aprovação')->icon('heroicon-o-paper-airplane')->color('info')

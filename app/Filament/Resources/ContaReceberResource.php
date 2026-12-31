@@ -84,7 +84,7 @@ class ContaReceberResource extends Resource
                 ->trueLabel('Sim')
                 ->falseLabel('Não'),
             SelectFilter::make('status')->options(['aberto' => 'Aberto', 'recebido' => 'Recebido', 'vencido' => 'Vencido', 'cancelado' => 'Cancelado']),
-            SelectFilter::make('projeto_id')->label('Empreendimento')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_projetos_opcoes', now()->addMinutes(30), fn (): array => \App\Models\Projeto::query()->orderBy('nome')->pluck('nome', 'id')->all())),
+            SelectFilter::make('projeto_id')->label('Empreendimento')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_projetos_opcoes', now()->addMinutes(30), fn (): array => \App\Models\Projeto::query()->orderBy('nome')->pluck('nome', 'id')->all()))->multiple(),
             SelectFilter::make('cliente_id')->label('Cliente')->relationship('cliente', 'nome')->searchable(),
             SelectFilter::make('plano_conta_id')->label('Plano de Conta')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_planos_conta_opcoes', now()->addMinutes(30), fn (): array => \App\Models\PlanoConta::query()->orderBy('nome')->pluck('nome', 'id')->all())),
             SelectFilter::make('conta_bancaria_id')->label('Conta Bancária')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_contas_bancarias_opcoes', now()->addMinutes(30), fn (): array => \App\Models\ContaBancaria::query()->orderBy('nome')->pluck('nome', 'id')->all())),

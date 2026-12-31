@@ -451,8 +451,8 @@ class LancamentoCompraResource extends Resource
             ->filters([
                 SelectFilter::make('status')->options(LancamentoCompra::STATUS_LABELS),
                 SelectFilter::make('tipo_documento')->label('Tipo Doc.')->options(LancamentoCompra::TIPOS_DOCUMENTO),
-                SelectFilter::make('projeto_id')->label('Projeto')->relationship('projeto', 'nome')->searchable()->preload(),
-                SelectFilter::make('fornecedor_id')->label('Fornecedor')->relationship('fornecedor', 'nome')->searchable()->preload(),
+                SelectFilter::make('projeto_id')->label('Projeto')->options(fn (): array => \Illuminate\Support\Facades\Cache::remember('filtro_projetos_opcoes', now()->addMinutes(30), fn (): array => \App\Models\Projeto::query()->orderBy('nome')->pluck('nome', 'id')->all()))->multiple(),
+                SelectFilter::make('fornecedor_id')->label('Fornecedor')->relationship('fornecedor', 'nome')->searchable(),
             ])
             ->recordActions([
                 Action::make('gerarContasPagar')
