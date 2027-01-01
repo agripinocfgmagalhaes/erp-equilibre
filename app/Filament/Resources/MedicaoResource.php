@@ -91,7 +91,7 @@ class MedicaoResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->options(['rascunho' => 'Rascunho', 'medida' => 'Medida', 'aprovada' => 'Aprovada', 'faturada' => 'Faturada', 'paga' => 'Paga']),
-                SelectFilter::make('ordem_servico_id')->label('Ordem de Serviço')->relationship('ordemServico', 'numero')->searchable()->preload(),
+                SelectFilter::make('ordem_servico_id')->label('Ordem de Serviço')->relationship('ordemServico', 'numero')->searchable(),
             ])
             ->recordActions([
                 Action::make('aprovar')->label('Aprovar')->icon('heroicon-o-check')->color('success')->iconButton()

@@ -39,7 +39,7 @@ class FolhaFechamentoResource extends Resource
                     ->placeholder('—'),
             ])
             ->filters([
-                SelectFilter::make('funcionario_id')->label('Funcionário')->relationship('funcionario', 'nome')->searchable()->preload(),
+                SelectFilter::make('funcionario_id')->label('Funcionário')->relationship('funcionario', 'nome')->searchable(),
             ])
             ->recordActions([
                 Action::make('verContaPagar')->label('Ver CP')->icon('heroicon-o-arrow-top-right-on-square')->iconButton()
