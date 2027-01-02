@@ -31,20 +31,26 @@ class ContaPagarService
 
         $dataPagamento = $dataPagamento ?? now()->toDateString();
 
-        DB::transaction(function () use ($conta, $valorPago, $dataPagamento, $contaBancariaId) {
-            $conta->update([
+        return DB::transaction(function () use ($conta, $valorPago, $dataPagamento, $contaBancariaId) {
+            $locked = ContaPagar::lockForUpdate()->findOrFail($conta->id);
+
+            if (in_array($locked->status, ['pago', 'cancelado'], true)) {
+                throw new InvalidArgumentException("Título já está {$locked->status}.");
+            }
+
+            $locked->update([
                 'valor_pago' => $valorPago,
-                'juros_multa' => max(0, round($valorPago - (float) $conta->valor, 2)),
+                'juros_multa' => max(0, round($valorPago - (float) $locked->valor, 2)),
                 'data_pagamento' => $dataPagamento,
                 'conta_bancaria_id' => $contaBancariaId,
-                'status' => $valorPago >= (float) $conta->valor ? 'pago' : 'aberto',
+                'status' => $valorPago >= (float) $locked->valor ? 'pago' : 'aberto',
             ]);
 
-            if ($valorPago >= (float) $conta->valor && $conta->medicao) {
-                $conta->medicao->update(['status' => 'paga']);
+            if ($valorPago >= (float) $locked->valor && $locked->medicao) {
+                $locked->medicao->update(['status' => 'paga']);
             }
-        });
 
-        return $conta->fresh();
+            return $locked->fresh();
+        });
     }
 }
