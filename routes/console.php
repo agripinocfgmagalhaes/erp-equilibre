@@ -88,3 +88,10 @@ Schedule::command('backup:monitor')
     ->withoutOverlapping()
     ->before(fn () => $prepararLog('backup-cron.log'))
     ->appendOutputTo(storage_path('logs/backup-cron.log'));
+
+Schedule::command('activitylog:clean --days=180 --force')
+    ->weeklyOn(0, '04:00')
+    ->timezone('America/Fortaleza')
+    ->withoutOverlapping()
+    ->before(fn () => $prepararLog('activitylog-cron.log'))
+    ->appendOutputTo(storage_path('logs/activitylog-cron.log'));
